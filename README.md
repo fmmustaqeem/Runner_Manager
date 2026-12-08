@@ -68,3 +68,61 @@ This remains a **foundation scaffold, not a production runner manager**. Debug A
 - Build and verify on a separate feature branch before any merge to `main`.
 - Never modify other repositories as part of this project.
 - Do not claim a runner is online or a package is installed unless a live check confirms it.
+
+## FM Runner direction — updated 2026-12-09
+
+The project direction is now to build **FM's own Android self-hosted GitHub Actions runner**, not only a monitoring dashboard. DroidRunner is the working Android/ARM64 experiment and compatibility reference; Runner_Manager is the product repository where the FM-owned implementation will be developed.
+
+### Verified DroidRunner field experiment
+
+The following was observed on the user's ZTE Z2352N (Android 13 / API 33, Unisoc T820, ARM64) after installing DroidRunner 0.1.2 (versionCode 1002):
+
+- App identity reported: DroidRunner 0.1.2 (1002).
+- Runtime reported: `runner-2.337.0-ubuntu-24.04.3+runtime-0.3.0`.
+- PRoot reported: `7266fb3e8516`.
+- Runner registration completed and GitHub connection succeeded.
+- Latest supplied log (2026-12-08 23:12 UTC): `Connected to GitHub`, runner version `2.337.0`, `Listening for Jobs`.
+- Earlier logs contain duplicate-session conflicts, transient network timeouts/refusals, and an attempted runner update to 2.338.2 that did not complete in the supplied log. These are observations to test, not proof that the current session is broken.
+- No successful job execution was demonstrated in the supplied log (the dashboard showed zero completed/failed jobs). Do not claim job execution is verified yet.
+
+This is evidence that an ARM64 Android phone can host the tested runner environment and connect to GitHub. It is not yet proof that every GitHub Actions workflow or arbitrary action is compatible with Android/PRoot.
+
+### Product scope
+
+FM Runner Manager should progressively own these responsibilities:
+
+1. Device/runtime diagnostics and readiness checks.
+2. Secure, independently isolated GitHub account profiles.
+3. Runner installation/bootstrap and registration with explicit confirmation.
+4. One reliable listener/session supervisor, with duplicate-session prevention and bounded recovery.
+5. Job polling/listening, execution lifecycle, logs, cancellation, and result reporting.
+6. Persistent runtime and app upgrades that preserve registration and user data.
+7. Resource and safety policy enforcement (battery, thermal state, free storage, network, and one-job-at-a-time default).
+8. A local dashboard, audit history, recovery/backup, and English-first UI with Urdu option.
+
+### Implementation boundaries
+
+- Build the FM-owned runner integration in this repository; do not simply rename or copy third-party code without checking its licence and attribution.
+- Treat DroidRunner as an experimental reference and test environment. Reuse only components whose licences and technical interfaces permit it.
+- Keep the official GitHub Actions runner binaries/runtime and any PRoot integration version-pinned and integrity-verified.
+- Keep account credentials, runner registration tokens, workspaces, and configuration isolated per account/repository.
+- Never put secrets in Git, README files, issue comments, logs, diagnostics, or APK assets.
+- Do not promise Android compatibility for every workflow. Validate with harmless test workflows and document unsupported features.
+- No silent runner registration, workflow dispatch, package installation, or destructive cleanup. Require explicit user action and preserve recovery data.
+- GitHub self-hosted runners do not bypass repository permissions, plan limits, billing rules, or organization policies.
+
+### Milestones and acceptance gates
+
+- **M0 — Field evidence:** record device, runtime, runner version, connection state, update behavior, and known failure modes. (Partially complete; job execution still unverified.)
+- **M1 — Architecture:** define FM-owned runtime supervisor, account isolation, local IPC, state machine, and recovery design.
+- **M2 — Stable single listener:** prove only one listener/session can be active; recover from app process death, network loss, reboot, and runner update without duplicate registration.
+- **M3 — Harmless job execution:** execute a minimal test workflow end-to-end on the ZTE device and capture logs/results.
+- **M4 — Durable upgrades:** update the app/runtime without uninstalling, losing runner registration, credentials, workspaces, or job state.
+- **M5 — Manager UI:** connect dashboard status, job history, logs, controls, and audit events to the real runtime (not placeholder/local-only preferences).
+
+A milestone is complete only when its acceptance test passes on a real device and the result is recorded. Until then, mark it as planned, partial, or unverified.
+
+### Repository ownership and fork status
+
+This repository is currently a **public fork** of `wakilmustaqeem/Runner_Manager`. Its code and GitHub Actions history are publicly visible. It can be developed as a fork without a fixed time limit, but it remains connected to the upstream repository and cannot be made private independently while it remains a public fork. If FM wants a private, independent product repository, first preserve the code/history and deliberately detach or recreate it as a standalone private repository. Do not delete or detach this fork without an explicit decision and backup.
+
