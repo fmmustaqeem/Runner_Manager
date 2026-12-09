@@ -141,3 +141,15 @@ An isolated first source slice has now been ported on branch `feat/droidrunner-c
 The Kotlin source files retain their policy logic and carry an adaptation/provenance header; their package was relocated so they do not replace or collide with the existing FM dashboard. The existing application ID, namespace, MainActivity, manifest, signing configuration, and DroidRunner installation are unchanged.
 
 **Integration status: source slice committed to the feature branch; pure-policy unit tests are being added. It is not yet wired to the dashboard or Android service.** No runner registration, listener start/stop, runtime installation, or job execution is enabled by this change. Build/test verification and the remaining service/runtime dependency audit are still required before a PR can be considered ready.
+
+
+### Runner Core expansion — 2026-12-09
+
+The isolated policy layer now also includes:
+
+- `AdmissionPolicy.kt` — battery, mains-power, thermal and free-storage admission decisions; ordinary constraints require three consecutive samples, while critical heat is urgent.
+- `SupervisorStep.kt` — pure supervisor action ordering, including waiting for an active job on ordinary holds and immediate stop for urgent thermal conditions.
+- `ListenerExit` — distinguishes deliberate policy/service stops from actual listener failures.
+- `AlertPolicy.kt` — thresholded, latched alerts for listener, registration and sign-in failure streaks.
+
+These files contain policy decisions only. Android preference persistence, device sensors, process management, notifications, runtime installation and GitHub API side effects are intentionally not part of this source slice. The JVM test suite now covers seven policy/configuration cases. CI has not yet reported a run for this branch, so tests remain **added but not verified by GitHub Actions**.
