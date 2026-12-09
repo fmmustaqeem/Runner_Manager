@@ -35,7 +35,7 @@ class RunnerStartGateTest {
     @Test fun refusesSecondListener() {
         val listening = RunnerEngineSnapshot(RunnerEngineState.LISTENING)
         assertEquals(
-            RunnerStartGate.Decision.Denied("Runner is already active"),
+            RunnerStartGate.Decision.Denied("Runner is already active or stopping"),
             RunnerStartGate.evaluate(0, confirmation(), readyRuntime, registered, listening, nowMillis = 1L),
         )
     }
