@@ -127,14 +127,16 @@ class MainActivity : Activity() {
                 } catch (_: Exception) {
                     runOnUiThread {
                         if (isFinishing || isDestroyed) return@runOnUiThread
-                        githubTokensBySlot.remove(slot)
-                        githubClientIds.remove(slot)
+                        // Keep the encrypted token on transient network/API errors; never discard a
+                        // potentially valid session merely because the device is temporarily offline.
                         githubReposBySlot.remove(slot)
                         githubLoginsBySlot.remove(slot)
-                        githubTokenVault.remove(slot)
-                        if (selectedAccount == slot) updateGitHubConnectionLabel()
-                        recordActivity("github_encrypted_session_restore_failed", "FAILED", slot)
-                        logAudit("github_encrypted_session_restore_failed")
+                        if (selectedAccount == slot) {
+                            updateGitHubConnectionLabel()
+                            githubStatusLabel?.text = "GitHub connection: Stored session; refresh unavailable"
+                        }
+                        recordActivity("github_encrypted_session_restore_unavailable", "UNAVAILABLE", slot)
+                        logAudit("github_encrypted_session_restore_unavailable")
                     }
                 }
             }
