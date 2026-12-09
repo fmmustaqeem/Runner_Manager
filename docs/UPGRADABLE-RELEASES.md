@@ -19,7 +19,7 @@ The Gradle release build reads these environment variables:
 - `FM_RELEASE_KEY_ALIAS`
 - `FM_RELEASE_KEY_PASSWORD`
 
-The keystore itself and all passwords must remain outside the repository. For GitHub Actions, store the keystore as a protected, base64-encoded Actions secret and materialize it into a temporary runner file during a trusted release workflow; pass passwords through Actions secrets. Never expose signing secrets to workflows triggered by fork pull requests. The current repository has no signing secrets configured, so release signing is intentionally unavailable until FM provisions its own key securely.
+The keystore itself and all passwords must remain outside the repository. For GitHub Actions, the keystore is stored as the protected `FM_RELEASE_KEYSTORE_BASE64` Actions secret and materialized into a temporary runner file during the manually dispatched release workflow; the store password, key alias, and key password are separate Actions secrets. Never expose signing secrets to workflows triggered by fork pull requests. The four required repository secrets have been provisioned in GitHub, but their hidden values cannot be independently inspected from the settings page. The public certificate fingerprint is stored separately as the repository variable `FM_EXPECTED_CERT_SHA256`; the signed-release workflow compares the built APK's certificate SHA-256 against this value and fails closed on a missing or mismatched fingerprint.
 
 A release task fails closed when signing inputs are missing or the keystore path does not exist. Debug CI builds do not require signing secrets.
 
