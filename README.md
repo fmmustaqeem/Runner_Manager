@@ -224,3 +224,10 @@ The repository variable `FM_EXPECTED_CERT_SHA256` has been added with the FM Run
 - Fails the release if the certificate does not match.
 
 The workflow and documentation change is on `feat/droidrunner-core-integration-2026-12-09` (commit `2600e1a8d8c818cabcbfe2808c9bf9110dfb61de` for the workflow; follow-up documentation commits are on the same branch). The ordinary hosted CI workflow must pass after these edits. The signed-release workflow has **not** been dispatched; no signed APK has been produced. The expected fingerprint comparison is implemented but still needs CI/workflow execution evidence. PR #2 remains unmerged.
+
+
+### Certificate-pinning workflow CI — 2026-12-09
+
+After adding the APK signer-certificate SHA-256 comparison, hosted Core CI run [#34](https://github.com/fmmustaqeem/Runner_Manager/actions/runs/48277988265) completed successfully on commit `bee483d722929c186cc7fa88ff72e36d6836ae33`. All 23 reported job steps succeeded, including all JVM unit tests, Android debug APK assembly, version-override verification, release-signing fail-closed verification, and debug artifact upload.
+
+This CI run verifies the ordinary core workflow and repository commit; it does **not** execute the manual signed-release workflow or prove the expected fingerprint against a signed APK. The signed-release workflow remains un-dispatched pending explicit approval. No signed APK or device upgrade test is claimed.
