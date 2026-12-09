@@ -53,7 +53,7 @@ jobs:
       - name: Verify version overrides
         run: |
           gradle --no-daemon -PappVersionCode=2 -PappVersionName=0.2.0 :app:assembleDebug
-          aapt dump badging app/build/outputs/apk/debug/app-debug.apk | grep -F "versionCode='2' versionName='0.2.0'"
+          "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging app/build/outputs/apk/debug/app-debug.apk | grep -F "versionCode='2' versionName='0.2.0'"
 
       - name: Verify release build fails closed without signing key
         shell: bash
