@@ -153,3 +153,14 @@ The isolated policy layer now also includes:
 - `AlertPolicy.kt` — thresholded, latched alerts for listener, registration and sign-in failure streaks.
 
 These files contain policy decisions only. Android preference persistence, device sensors, process management, notifications, runtime installation and GitHub API side effects are intentionally not part of this source slice. The JVM test suite now covers seven policy/configuration cases. CI has not yet reported a run for this branch, so tests remain **added but not verified by GitHub Actions**.
+
+### FM adapter contract layer — 2026-12-09
+
+A second, FM-owned integration slice now defines the boundaries needed before Android side effects are connected:
+
+- `RuntimeInstallerPort` — inspect/install runtime; concrete implementation must verify integrity and stage/rollback.
+- `RunnerRegistrationPort` — inspect/register/unregister per account; credentials are represented by a non-secret Keystore handle, never token text.
+- `RunnerEnginePort` — observable runner process lifecycle contract.
+- `RunnerStartGate` — fail-closed preflight requiring a valid account slot, matching explicit start confirmation, installed and integrity-verified runtime, completed registration, and no existing listener.
+
+Seven JVM tests cover the start gate. These tests are **added, not yet executed**. The ports are interfaces only: no Android foreground service, process execution, runtime installer, GitHub registration API, or runner job execution has been wired. DroidRunner's Android service was inspected and deliberately not copied wholesale because it is tightly coupled to its own notifications, watchdog, device agent, status store, sensors and runtime implementation. Next integration work must implement and test these adapters one at a time.
