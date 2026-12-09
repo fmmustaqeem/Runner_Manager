@@ -126,3 +126,18 @@ A milestone is complete only when its acceptance test passes on a real device an
 
 This repository is currently a **public fork** of `wakilmustaqeem/Runner_Manager`. Its code and GitHub Actions history are publicly visible. It can be developed as a fork without a fixed time limit, but it remains connected to the upstream repository and cannot be made private independently while it remains a public fork. If FM wants a private, independent product repository, first preserve the code/history and deliberately detach or recreate it as a standalone private repository. Do not delete or detach this fork without an explicit decision and backup.
 
+
+
+### DroidRunner core integration — 2026-12-09
+
+An isolated first source slice has now been ported on branch `feat/droidrunner-core-integration-2026-12-09` from `fmmustaqeem/DroidRunner` into `com.fm.runnermanager.runnercore`:
+
+- `RestartPolicy.kt` — bounded listener restart backoff and recoverable connection notices.
+- `SessionConflict.kt` — detects the duplicate-runner-session condition and defines its bounded recovery patience.
+- `BootGapPolicy.kt` — records and describes unattended boot gaps without Android service side effects.
+- `RunnerConfig.kt` — repository/organization target model, credential-source enum, and basic validation.
+- `licenses/DroidRunner-GPL-2.0.txt` — preserves the source project's GPL-2.0 licence text.
+
+The Kotlin source files retain their policy logic and carry an adaptation/provenance header; their package was relocated so they do not replace or collide with the existing FM dashboard. The existing application ID, namespace, MainActivity, manifest, signing configuration, and DroidRunner installation are unchanged.
+
+**Integration status: source slice committed to the feature branch; not yet wired to the dashboard or Android service.** No runner registration, listener start/stop, runtime installation, or job execution is enabled by this change. Build/test verification and the remaining service/runtime dependency audit are still required before a PR can be considered ready.
