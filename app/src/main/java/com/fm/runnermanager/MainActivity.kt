@@ -31,6 +31,7 @@ import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import com.fm.runnermanager.adapters.GitHubDeviceFlowClient
+import com.fm.runnermanager.security.GitHubTokenVault
 import java.util.concurrent.Executors
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -48,6 +49,7 @@ class MainActivity : Activity() {
     private val auditPreferences by lazy { getSharedPreferences("local_audit_metadata", MODE_PRIVATE) }
     private val historyPreferences by lazy { getSharedPreferences("local_activity_history", MODE_PRIVATE) }
     private val policyPreferences by lazy { getSharedPreferences("local_runner_policy", MODE_PRIVATE) }
+    private val githubTokenVault by lazy { GitHubTokenVault(this) }
     private val handler = Handler(Looper.getMainLooper())
     private var cpuLabel: TextView? = null
     private var ramLabel: TextView? = null
@@ -81,7 +83,62 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         renderDashboard()
         refreshMetrics()
+        restoreGitHubSessions()
         handler.postDelayed(refreshTask, 3000L)
+    }
+
+    private fun restoreGitHubSessions() {
+        val clientId = BuildConfig.GITHUB_APP_CLIENT_ID.trim()
+        if (clientId.isBlank()) return
+
+        val restored = accountIds().mapNotNull { slot ->
+            val token = runCatching { githubTokenVault.get(slot) }.getOrNull()
+            if (token.isNullOrBlank()) null else {
+                githubTokensBySlot[slot] = token
+                githubClientIds[slot] = clientId
+                slot to token
+            }
+        }
+        if (restored.isEmpty()) return
+
+        githubAccountSpinner?.adapter = neonAdapter(accountLabels())
+        githubAccountSpinner?.setSelection(accountIds().indexOf(selectedAccount).coerceAtLeast(0), false)
+        updateGitHubConnectionLabel()
+        githubStatusLabel?.text = "GitHub connection: Restoring encrypted sessions…"
+
+        githubExecutor.execute {
+            restored.forEach { (slot, token) ->
+                try {
+                    val client = GitHubDeviceFlowClient(clientId)
+                    val identity = client.identity(token)
+                    val repos = client.repositories(token)
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        githubLoginsBySlot[slot] = identity.login
+                        githubReposBySlot[slot] = repos
+                        githubAccountSpinner?.adapter = neonAdapter(accountLabels())
+                        githubAccountSpinner?.setSelection(accountIds().indexOf(selectedAccount).coerceAtLeast(0), false)
+                        if (selectedAccount == slot) {
+                            updateGitHubConnectionLabel()
+                            updateRepositorySpinner()
+                        }
+                        recordActivity("github_encrypted_session_restored", "SUCCESS", slot)
+                    }
+                } catch (_: Exception) {
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        githubTokensBySlot.remove(slot)
+                        githubClientIds.remove(slot)
+                        githubReposBySlot.remove(slot)
+                        githubLoginsBySlot.remove(slot)
+                        githubTokenVault.remove(slot)
+                        if (selectedAccount == slot) updateGitHubConnectionLabel()
+                        recordActivity("github_encrypted_session_restore_failed", "FAILED", slot)
+                        logAudit("github_encrypted_session_restore_failed")
+                    }
+                }
+            }
+        }
     }
 
     override fun onDestroy() {
@@ -367,6 +424,7 @@ class MainActivity : Activity() {
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Remove") { _, _ ->
                 githubTokensBySlot.remove(id)
+                githubTokenVault.remove(id)
                 githubReposBySlot.remove(id)
                 githubClientIds.remove(id)
                 githubLoginsBySlot.remove(id)
@@ -481,6 +539,7 @@ class MainActivity : Activity() {
                     if (!token.isNullOrBlank()) {
                         val scopes = result.grantedScopes.split(",", " ").map { it.trim() }.filter { it.isNotEmpty() }
                         if ("repo" !in scopes) throw IllegalStateException("GitHub did not grant the required repo scope")
+                        githubTokenVault.put(slot, token)
                         val identity = client.identity(token)
                         val repos = client.repositories(token)
                         runOnUiThread {
@@ -494,9 +553,9 @@ class MainActivity : Activity() {
                                 githubStatusLabel?.text = "GitHub connection: " + identity.login + " • repo scope"
                                 updateRepositorySpinner()
                             }
-                            recordActivity("github_account_connected_readonly", "SUCCESS", slot)
-                            logAudit("github_account_connected_readonly")
-                            Toast.makeText(this, "Connected " + identity.login + "; loaded " + repos.size + " repositories (repo scope). Token remains memory-only.", Toast.LENGTH_LONG).show()
+                            recordActivity("github_account_connected", "SUCCESS", slot)
+                            logAudit("github_account_connected")
+                            Toast.makeText(this, "Connected " + identity.login + "; loaded " + repos.size + " repositories. Session encrypted with Android Keystore.", Toast.LENGTH_LONG).show()
                         }
                         return@execute
                     }
