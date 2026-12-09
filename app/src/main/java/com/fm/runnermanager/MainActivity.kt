@@ -428,7 +428,7 @@ class MainActivity : Activity() {
             .setPositiveButton("Continue") { _, _ ->
                 val clientId = input.text.toString().trim()
                 if (clientId.isBlank()) {
-                    Toast.makeText(this, "Configure the GitHub App Client ID in this build.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "Configure the GitHub OAuth App Client ID in this build.", Toast.LENGTH_LONG).show()
                 } else {
                     githubClientIds[slot] = clientId
                     startDeviceFlow(slot, clientId)
