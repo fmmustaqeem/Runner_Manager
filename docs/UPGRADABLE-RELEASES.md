@@ -30,13 +30,13 @@ Override the defaults at build time:
 - `-PappVersionCode=2`
 - `-PappVersionName=0.2.0`
 
-or use `APP_VERSION_CODE` and `APP_VERSION_NAME` environment variables. The version code must be a positive integer and must be greater than the code of every release already distributed to users. Never reset it for a hotfix.
+or use `APP_VERSION_CODE` and `APP_VERSION_NAME` environment variables. The version code must be a positive integer and must be greater than the code of every release already distributed to users. Never reset it for a hotfix. CI now builds with an override and inspects the resulting APK manifest, and separately verifies that `assembleRelease` fails with the explicit missing-signing error when no keystore is configured.
 
 ## Data and runtime preservation
 
 Android preserves the app's private data when an APK is installed as an in-place update with the same application ID and compatible signing certificate. Uninstalling the app, clearing app data, or changing to a different application ID is not an upgrade and can remove local data.
 
-The current app stores account labels, activity history, audit metadata, and policy preferences in named private SharedPreferences files. Keep those preference file names and keys stable. Add explicit, tested migrations before changing their schemas. GitHub access tokens are currently memory-only and therefore require reconnecting after process/app restart; do not imply they survive upgrades.
+The current app stores local data in these exact private SharedPreferences files: `local_account_aliases` (keys include `account_ids` and `account_alias_<slot>`, plus `php_lint_status`), `local_activity_history` (`entries`), `local_audit_metadata` (`entries`), and `local_runner_policy` (policy-specific boolean/integer keys). Keep these file names and existing keys stable across updates. Add explicit, tested migrations before changing their schemas. The selected account/repository and GitHub token/repository caches are currently in-memory and are not durable across process death. GitHub access tokens are currently memory-only and therefore require reconnecting after process/app restart; do not imply they survive upgrades.
 
 The Android runtime must be versioned and managed separately from the APK. A manager update must not delete or overwrite an installed runtime as a side effect. Runtime updates need staging, signature and archive-hash verification, an atomic activation step, and rollback to the last known-good runtime. Runtime installation/upgrade is not implemented yet.
 

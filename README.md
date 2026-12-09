@@ -205,3 +205,10 @@ The app Gradle configuration now supports release version overrides (`appVersion
 See [Upgradeable Android releases](docs/UPGRADABLE-RELEASES.md) for signing, versioning, data-preservation rules, runtime separation, and the required real-device upgrade acceptance test.
 
 **Status:** stable package identity and release-signing/version configuration are being established; no signed baseline APK or real-device in-place upgrade has yet been verified. Do not uninstall the installed app as part of an upgrade test.
+
+
+### Upgradeable build verification — 2026-12-09
+
+CI run [#18](https://github.com/fmmustaqeem/Runner_Manager/actions/runs/48203059924) passed the JVM tests, Android debug APK assembly, and artifact upload for the initial upgradeable Gradle foundation. The next CI revision adds two explicit regression checks: (1) build a debug APK with versionCode 2/versionName 0.2.0 and inspect the APK manifest, and (2) prove a release build is rejected with the expected fail-closed signing error when the FM keystore is absent.
+
+Persistent local preference stores currently used by the app are `local_account_aliases`, `local_activity_history`, `local_audit_metadata`, and `local_runner_policy`. Keep their names and existing keys stable. GitHub tokens, account/repository selection and metadata caches are in-memory; they are not claimed to survive process death. Same-key in-place update preservation still requires a signed real-device acceptance test.
