@@ -71,7 +71,11 @@ class GitHubDeviceFlowClient(
     fun requestDeviceCode(): DeviceCode {
         val json = postForm(
             "https://github.com/login/device/code",
-            mapOf("client_id" to clientId),
+            mapOf(
+                "client_id" to clientId,
+                // OAuth App repo scope is required to list and read private repositories.
+                "scope" to "repo"
+            ),
             acceptJson = true
         )
         return DeviceCode(
