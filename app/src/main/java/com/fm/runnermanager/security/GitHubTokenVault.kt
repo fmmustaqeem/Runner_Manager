@@ -26,6 +26,7 @@ class GitHubTokenVault(context: Context) {
 
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+        cipher.updateAAD(accountAad(accountSlot))
         val ciphertext = cipher.doFinal(accessToken.toByteArray(Charsets.UTF_8))
         val payload = cipher.iv + ciphertext
         val encoded = Base64.encodeToString(payload, Base64.NO_WRAP)
@@ -45,6 +46,7 @@ class GitHubTokenVault(context: Context) {
             val ciphertext = payload.copyOfRange(IV_LENGTH, payload.size)
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(TAG_LENGTH_BITS, iv))
+            cipher.updateAAD(accountAad(accountSlot))
             String(cipher.doFinal(ciphertext), Charsets.UTF_8).takeIf { it.isNotBlank() }
         } catch (_: Exception) {
             // A damaged or restored-without-keystore entry is unusable; fail closed.
@@ -79,6 +81,8 @@ class GitHubTokenVault(context: Context) {
     }
 
     private fun slotKey(accountSlot: Int) = "account_slot_$accountSlot"
+
+    private fun accountAad(accountSlot: Int) = "fm-runner-account-slot:$accountSlot".toByteArray(Charsets.UTF_8)
 
     private companion object {
         const val ANDROID_KEY_STORE = "AndroidKeyStore"
