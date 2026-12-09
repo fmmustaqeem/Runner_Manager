@@ -12,7 +12,9 @@
 - Android version/API, supported ABI, internal storage, available RAM, and external-storage-state diagnostics.
 - Copy diagnostics report to clipboard by explicit user action.
 - Local metadata-only audit log for account-label changes and report copies.
-- GitHub App Device Flow and read-only metadata are available in the current code; tokens remain in memory only. No package installation, runner registration, workflow dispatch, or runner Start/Stop is implemented.
+- GitHub OAuth App Device Flow requests the broad `repo` scope (GitHub authorizes read/write repository access); current app code uses it only for identity, repository, workflow-run, and runner metadata reads. Private-repository visibility is implemented in the API client but still requires live device verification.
+- Per-account OAuth tokens are encrypted at rest with an Android Keystore AES-256-GCM key and restored on app launch; plaintext tokens are not written to preferences or logs.
+- No package installation, runner registration, workflow dispatch, or runner Start/Stop is implemented.
 
 ## Purpose
 
@@ -60,7 +62,7 @@ The UI upgrade is being promoted to `main` through a dedicated integration branc
 
 ## Verification status
 
-This remains a **foundation scaffold, not a production runner manager**. Debug APK builds were verified on feature branch `feat/live-runner-dashboard-v1-2026-10-14`, including run `38553960072` at commit `e823caa0637533766c229610e8ec85a969bdc62c`. A follow-up fail-closed policy correction is being built separately. Device installation/runtime testing is still pending. GitHub OAuth, Android Keystore-backed credential storage, live runner monitoring, package installation, and APK signing remain unimplemented. Do not paste secrets into Issues, commits, or chat.
+This remains a **foundation scaffold, not a production runner manager**. Debug APK builds were verified on feature branch `feat/live-runner-dashboard-v1-2026-10-14`, including run `38553960072` at commit `e823caa0637533766c229610e8ec85a969bdc62c`. A follow-up fail-closed policy correction is being built separately. Device installation/runtime testing is still pending. GitHub OAuth Device Flow and Android Keystore-backed encrypted token storage are implemented in the feature branch but still require live-device verification. Live runner registration/execution, package installation, and signed release APK verification remain unimplemented. Do not paste secrets into Issues, commits, or chat.
 
 ## Development approach
 
