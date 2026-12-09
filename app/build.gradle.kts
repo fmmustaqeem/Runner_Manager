@@ -2,30 +2,85 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+
 val configuredGitHubClientId = providers.gradleProperty("githubAppClientId")
     .orElse(providers.environmentVariable("GITHUB_APP_CLIENT_ID"))
     .getOrElse("")
+
+// Release credentials are supplied only by the build environment. Never commit a keystore.
+val releaseStorePath = providers.environmentVariable("FM_RELEASE_STORE_FILE").orNull
+val releaseStorePassword = providers.environmentVariable("FM_RELEASE_STORE_PASSWORD").orNull
+val releaseKeyAlias = providers.environmentVariable("FM_RELEASE_KEY_ALIAS").orNull
+val releaseKeyPassword = providers.environmentVariable("FM_RELEASE_KEY_PASSWORD").orNull
+val releaseSigningConfigured =
+    !releaseStorePath.isNullOrBlank() &&
+    !releaseStorePassword.isNullOrBlank() &&
+    !releaseKeyAlias.isNullOrBlank() &&
+    !releaseKeyPassword.isNullOrBlank() &&
+    file(releaseStorePath).isFile
+
+val appVersionCode = providers.gradleProperty("appVersionCode")
+    .orElse(providers.environmentVariable("APP_VERSION_CODE"))
+    .map { it.toInt() }
+    .getOrElse(1)
+val appVersionName = providers.gradleProperty("appVersionName")
+    .orElse(providers.environmentVariable("APP_VERSION_NAME"))
+    .getOrElse("0.1.0")
 
 android {
     buildFeatures { buildConfig = true }
     namespace = "com.fm.runnermanager"
     compileSdk = 35
+
     defaultConfig {
+        // This applicationId is the permanent Android upgrade identity. Do not change it.
         applicationId = "com.fm.runnermanager"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
-        buildConfigField("String", "GITHUB_APP_CLIENT_ID", "\"${configuredGitHubClientId.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
+        versionCode = appVersionCode
+        versionName = appVersionName
+        buildConfigField("String", "GITHUB_APP_CLIENT_ID", "\"\${configuredGitHubClientId.replace("\\\\", "\\\\\\\\").replace("\\\"", "\\\\\\"")}\\"")
     }
+
+    signingConfigs {
+        create("release") {
+            if (releaseSigningConfigured) {
+                storeFile = file(releaseStorePath!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
-        release { isMinifyEnabled = false }
+        release {
+            isMinifyEnabled = false
+            if (releaseSigningConfigured) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
     }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+}
+
+// Do not silently produce an unsigned "release" APK that cannot update an installed signed app.
+gradle.taskGraph.whenReady {
+    val requestsReleaseArtifact = allTasks.any {
+        it.name in setOf("assembleRelease", "bundleRelease", "packageRelease")
+    }
+    if (requestsReleaseArtifact && !releaseSigningConfigured) {
+        throw GradleException(
+            "Release signing is not configured. Supply FM_RELEASE_STORE_FILE, " +
+                "FM_RELEASE_STORE_PASSWORD, FM_RELEASE_KEY_ALIAS and FM_RELEASE_KEY_PASSWORD. " +
+                "Never commit the keystore or passwords."
+        )
+    }
 }
 
 dependencies {

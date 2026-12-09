@@ -194,3 +194,14 @@ The Android runtime-layout probe and read-only inspector are now covered by host
 A new FM-owned `RuntimeManifestSignatureVerifier` adds detached ECDSA P-256 / SHA-256 verification over the exact manifest bytes, accepts a comma-separated set of trusted X.509 EC public keys for controlled key rotation, rejects missing/malformed/untrusted signatures and modified manifest bytes, and reports an empty trust store as **Unverifiable** (never Valid). Its test fixtures are attributed to DroidRunner's GPL-2.0 test source; no private signing key is included.
 
 **Important integration boundary:** no FM production trusted public key has been provisioned yet, no signed runtime manifest is currently published by FM, and the verifier is not yet wired into the Android inspector or installer. Therefore the Android inspector continues to report `integrityVerified=false`, and the Runner Start Gate remains closed. This change does not enable downloads, extraction, installation, registration, process execution, or job execution.
+
+
+### Upgradeable app foundation — 2026-12-09
+
+The Android update identity is fixed as `applicationId = com.fm.runnermanager` and namespace `com.fm.runnermanager`. The app already uses private, named SharedPreferences stores for account labels, activity history, audit metadata, and local policy settings; Android preserves these during a compatible in-place APK update. The GitHub access token is intentionally memory-only and must be re-authorized after process/app restart.
+
+The app Gradle configuration now supports release version overrides (`appVersionCode` / `appVersionName`, or matching environment variables) and external release signing inputs. Release artifact tasks fail closed if the signing keystore and all required credentials are not supplied. No keystore, private key, or password is committed. The repository currently has no signing secrets, so a signed release APK cannot yet be produced.
+
+See [Upgradeable Android releases](docs/UPGRADABLE-RELEASES.md) for signing, versioning, data-preservation rules, runtime separation, and the required real-device upgrade acceptance test.
+
+**Status:** stable package identity and release-signing/version configuration are being established; no signed baseline APK or real-device in-place upgrade has yet been verified. Do not uninstall the installed app as part of an upgrade test.

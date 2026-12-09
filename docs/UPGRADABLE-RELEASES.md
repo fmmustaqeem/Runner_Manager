@@ -1,0 +1,55 @@
+# Upgradeable Android releases
+
+## Identity that must remain stable
+
+- Android application ID: `com.fm.runnermanager`
+- Gradle namespace: `com.fm.runnermanager`
+- Release signing certificate: one FM-controlled key lineage, retained securely outside Git.
+- Android `versionCode`: strictly increases for every published upgrade.
+- `versionName`: human-readable release label; it does not determine Android update compatibility.
+
+Do not change the application ID or replace the release signing identity after the first public/device release. A different application ID installs as a separate app; a different signing certificate is rejected as an update unless a supported signing-key rotation lineage is deliberately configured.
+
+## Release signing inputs
+
+The Gradle release build reads these environment variables:
+
+- `FM_RELEASE_STORE_FILE`: path to the keystore file on the build machine.
+- `FM_RELEASE_STORE_PASSWORD`
+- `FM_RELEASE_KEY_ALIAS`
+- `FM_RELEASE_KEY_PASSWORD`
+
+The keystore itself and all passwords must remain outside the repository. For GitHub Actions, store the keystore as a protected, base64-encoded Actions secret and materialize it into a temporary runner file during a trusted release workflow; pass passwords through Actions secrets. Never expose signing secrets to workflows triggered by fork pull requests. The current repository has no signing secrets configured, so release signing is intentionally unavailable until FM provisions its own key securely.
+
+A release task fails closed when signing inputs are missing or the keystore path does not exist. Debug CI builds do not require signing secrets.
+
+## Versioning
+
+Override the defaults at build time:
+
+- `-PappVersionCode=2`
+- `-PappVersionName=0.2.0`
+
+or use `APP_VERSION_CODE` and `APP_VERSION_NAME` environment variables. The version code must be a positive integer and must be greater than the code of every release already distributed to users. Never reset it for a hotfix.
+
+## Data and runtime preservation
+
+Android preserves the app's private data when an APK is installed as an in-place update with the same application ID and compatible signing certificate. Uninstalling the app, clearing app data, or changing to a different application ID is not an upgrade and can remove local data.
+
+The current app stores account labels, activity history, audit metadata, and policy preferences in named private SharedPreferences files. Keep those preference file names and keys stable. Add explicit, tested migrations before changing their schemas. GitHub access tokens are currently memory-only and therefore require reconnecting after process/app restart; do not imply they survive upgrades.
+
+The Android runtime must be versioned and managed separately from the APK. A manager update must not delete or overwrite an installed runtime as a side effect. Runtime updates need staging, signature and archive-hash verification, an atomic activation step, and rollback to the last known-good runtime. Runtime installation/upgrade is not implemented yet.
+
+## Required release acceptance test
+
+A release is not called upgradeable until all of these pass on a real supported device:
+
+1. Install a signed baseline APK.
+2. Create account labels and local history/audit entries.
+3. Install a newer APK with the same application ID and same signing certificate, without uninstalling.
+4. Confirm Android accepts the update and the version code increases.
+5. Confirm account labels, history, audit metadata, and policy settings remain.
+6. Confirm runtime directory and registration are unchanged (once those features exist).
+7. Launch the app, inspect logs, and record the result in the README.
+
+Until this device test passes, the project status is **upgrade-ready build configuration in progress; real-device upgrade not yet verified**.
