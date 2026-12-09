@@ -7,13 +7,13 @@ class RunnerStartGateTest {
     private val readyRuntime = RuntimeInspection(
         installed = true, version = "test-runtime", abi = "arm64-v8a", integrityVerified = true,
     )
-    private val registered = RunnerRegistrationState(registered = true, targetDisplayName = "owner/repo")
+    private val registered = RunnerRegistrationState(accountSlot = 0, registered = true, targetDisplayName = "owner/repo")
     private val stopped = RunnerEngineSnapshot(RunnerEngineState.STOPPED)
 
     @Test fun refusesStartWithoutExplicitConfirmation() {
         assertEquals(
             RunnerStartGate.Decision.Denied("Explicit start confirmation required"),
-            RunnerStartGate.evaluate(0, null, readyRuntime, registered, stopped),
+            RunnerStartGate.evaluate(0, null, readyRuntime, registered, stopped, nowMillis = 1L),
         )
     }
 
@@ -28,7 +28,7 @@ class RunnerStartGateTest {
     @Test fun refusesUnregisteredRunner() {
         assertEquals(
             RunnerStartGate.Decision.Denied("Runner is not registered"),
-            RunnerStartGate.evaluate(0, confirmation(), readyRuntime, registered.copy(registered = false), stopped),
+            RunnerStartGate.evaluate(0, confirmation(), readyRuntime, registered.copy(registered = false), stopped, nowMillis = 1L),
         )
     }
 
@@ -36,7 +36,7 @@ class RunnerStartGateTest {
         val listening = RunnerEngineSnapshot(RunnerEngineState.LISTENING)
         assertEquals(
             RunnerStartGate.Decision.Denied("Runner is already active"),
-            RunnerStartGate.evaluate(0, confirmation(), readyRuntime, registered, listening),
+            RunnerStartGate.evaluate(0, confirmation(), readyRuntime, registered, listening, nowMillis = 1L),
         )
     }
 
@@ -44,7 +44,7 @@ class RunnerStartGateTest {
         val wrongAccount = confirmation().copy(accountSlot = 1)
         assertEquals(
             RunnerStartGate.Decision.Denied("Explicit start confirmation required"),
-            RunnerStartGate.evaluate(0, wrongAccount, readyRuntime, registered, stopped),
+            RunnerStartGate.evaluate(0, wrongAccount, readyRuntime, registered, stopped, nowMillis = 1L),
         )
     }
 
@@ -59,6 +59,36 @@ class RunnerStartGateTest {
         assertEquals(
             RunnerStartGate.Decision.Denied("Unknown account slot"),
             RunnerStartGate.evaluate(4, confirmation().copy(accountSlot = 4), readyRuntime, registered, stopped),
+        )
+    }
+
+
+    @Test fun refusesConfirmationOlderThanTwoMinutes() {
+        assertEquals(
+            RunnerStartGate.Decision.Denied("Start confirmation expired"),
+            RunnerStartGate.evaluate(0, confirmation(), readyRuntime, registered, stopped, nowMillis = 120_002L),
+        )
+    }
+
+    @Test fun refusesFutureDatedConfirmation() {
+        assertEquals(
+            RunnerStartGate.Decision.Denied("Start confirmation expired"),
+            RunnerStartGate.evaluate(0, confirmation(), readyRuntime, registered, stopped, nowMillis = 0L),
+        )
+    }
+
+    @Test fun refusesRegistrationFromAnotherAccount() {
+        assertEquals(
+            RunnerStartGate.Decision.Denied("Registration belongs to another account"),
+            RunnerStartGate.evaluate(0, confirmation(), readyRuntime, registered.copy(accountSlot = 1), stopped, nowMillis = 1L),
+        )
+    }
+
+    @Test fun refusesStartWhilePreviousRunnerIsStopping() {
+        val stopping = RunnerEngineSnapshot(RunnerEngineState.STOPPING)
+        assertEquals(
+            RunnerStartGate.Decision.Denied("Runner is already active or stopping"),
+            RunnerStartGate.evaluate(0, confirmation(), readyRuntime, registered, stopping, nowMillis = 1L),
         )
     }
 

@@ -32,6 +32,7 @@ data class UserConfirmation(
 )
 
 data class RunnerRegistrationState(
+    val accountSlot: Int,
     val registered: Boolean,
     val targetDisplayName: String? = null,
     val runnerName: String? = null,
@@ -71,6 +72,8 @@ interface RunnerEnginePort {
 
 /** Fail-closed preflight before a start command is sent to any real adapter. */
 object RunnerStartGate {
+    const val CONFIRMATION_MAX_AGE_MS = 120_000L
+
     sealed interface Decision {
         data object Allowed : Decision
         data class Denied(val reason: String) : Decision
@@ -82,17 +85,26 @@ object RunnerStartGate {
         runtime: RuntimeInspection,
         registration: RunnerRegistrationState,
         engine: RunnerEngineSnapshot,
+        nowMillis: Long,
     ): Decision = when {
         accountSlot !in 0..3 -> Decision.Denied("Unknown account slot")
         confirmation == null ||
             confirmation.accountSlot != accountSlot ||
             confirmation.action != ConfirmedRunnerAction.START_RUNNER ->
             Decision.Denied("Explicit start confirmation required")
+        confirmation.confirmedAtEpochMillis > nowMillis ||
+            nowMillis - confirmation.confirmedAtEpochMillis > CONFIRMATION_MAX_AGE_MS ->
+            Decision.Denied("Start confirmation expired")
         !runtime.installed -> Decision.Denied("Runtime is not installed")
         !runtime.integrityVerified -> Decision.Denied("Runtime integrity is not verified")
+        registration.accountSlot != accountSlot -> Decision.Denied("Registration belongs to another account")
         !registration.registered -> Decision.Denied("Runner is not registered")
-        engine.state in setOf(RunnerEngineState.STARTING, RunnerEngineState.LISTENING, RunnerEngineState.BUSY) ->
-            Decision.Denied("Runner is already active")
+        engine.state in setOf(
+            RunnerEngineState.STARTING,
+            RunnerEngineState.LISTENING,
+            RunnerEngineState.BUSY,
+            RunnerEngineState.STOPPING,
+        ) -> Decision.Denied("Runner is already active or stopping")
         else -> Decision.Allowed
     }
 }
