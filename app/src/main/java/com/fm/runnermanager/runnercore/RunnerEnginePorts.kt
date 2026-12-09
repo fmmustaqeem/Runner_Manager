@@ -108,3 +108,52 @@ object RunnerStartGate {
         else -> Decision.Allowed
     }
 }
+
+
+/** Result of submitting a start request. Submission is not proof the listener is online. */
+sealed interface RunnerStartResult {
+    data class Submitted(val snapshot: RunnerEngineSnapshot) : RunnerStartResult
+    data class Denied(val reason: String) : RunnerStartResult
+}
+
+/**
+ * Orchestrates the preflight and delegates to ports. Call from a background
+ * dispatcher; concrete Android adapters must enforce their own thread rules.
+ * Any failed inspection is fail-closed and returns a safe, non-secret message.
+ */
+class RunnerController(
+    private val runtimeInstaller: RuntimeInstallerPort,
+    private val registration: RunnerRegistrationPort,
+    private val engine: RunnerEnginePort,
+    private val clockMillis: () -> Long,
+) {
+    fun requestStart(accountSlot: Int, confirmation: UserConfirmation): RunnerStartResult {
+        val runtime = runCatching { runtimeInstaller.inspect() }.getOrElse {
+            return RunnerStartResult.Denied("Runtime inspection failed")
+        }
+        val registrationState = runCatching { registration.inspect(accountSlot) }.getOrElse {
+            return RunnerStartResult.Denied("Registration inspection failed")
+        }
+        val engineState = runCatching { engine.snapshot(accountSlot) }.getOrElse {
+            return RunnerStartResult.Denied("Runner status inspection failed")
+        }
+        return when (
+            val decision = RunnerStartGate.evaluate(
+                accountSlot = accountSlot,
+                confirmation = confirmation,
+                runtime = runtime,
+                registration = registrationState,
+                engine = engineState,
+                nowMillis = clockMillis(),
+            )
+        ) {
+            RunnerStartGate.Decision.Allowed -> {
+                val submitted = runCatching { engine.start(accountSlot, confirmation) }.getOrElse {
+                    return RunnerStartResult.Denied("Runner start request failed")
+                }
+                RunnerStartResult.Submitted(submitted)
+            }
+            is RunnerStartGate.Decision.Denied -> RunnerStartResult.Denied(decision.reason)
+        }
+    }
+}
