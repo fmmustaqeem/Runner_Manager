@@ -28,6 +28,37 @@ class RunnerCorePolicyTest {
         assertEquals("2h 41m", BootGapPolicy.describe(9_660_000L))
     }
 
+    @Test fun admissionRequiresThreeSamplesButCriticalHeatIsImmediate() {
+        val conditions = DeviceConditions(charging = false, batteryPercent = 10, thermalStatus = ThermalStatus.NONE, freeStorageMb = 900)
+        val thresholds = AdmissionThresholds(minimumBatteryPercent = 30, minimumFreeStorageMb = 2048)
+        val first = AdmissionPolicy.evaluate(conditions, thresholds)
+        val second = AdmissionPolicy.evaluate(conditions, thresholds, first.state)
+        val third = AdmissionPolicy.evaluate(conditions, thresholds, second.state)
+        assertTrue(first.admission is Admission.Pending)
+        assertTrue(second.admission is Admission.Pending)
+        assertTrue(third.admission is Admission.Blocked)
+        val critical = AdmissionPolicy.evaluate(conditions.copy(thermalStatus = ThermalStatus.CRITICAL), thresholds)
+        assertTrue((critical.admission as Admission.Blocked).urgent)
+    }
+
+    @Test fun supervisorWaitsForActiveJobUnlessHeatIsCritical() {
+        val normal = SupervisorStep.decide(Admission.Blocked("low battery"), true, true, 10, 0, null, false)
+        assertFalse(normal.actions.any { it is SupervisorStep.Action.Stop })
+        val urgent = SupervisorStep.decide(Admission.Blocked("critical heat", urgent = true), true, true, 10, 0, null, false)
+        assertTrue(urgent.actions.any { it == SupervisorStep.Action.Stop("critical heat", true) })
+        assertEquals(ListenerExit.Kind.POLICY_STOP, ListenerExit.classify(false, true, false, 130))
+        assertFalse(ListenerExit.countsAsFailure(ListenerExit.Kind.POLICY_STOP))
+    }
+
+    @Test fun alertsAreThresholdedAndLatched() {
+        assertFalse(AlertPolicy.shouldAlert(AlertPolicy.Failure.LISTENER, 3, false))
+        assertTrue(AlertPolicy.shouldAlert(AlertPolicy.Failure.LISTENER, 4, false))
+        assertFalse(AlertPolicy.shouldAlert(AlertPolicy.Failure.LISTENER, 8, true))
+        val record = AlertPolicy.recordFailure(AlertPolicy.Failure.SIGN_IN, 0, false)
+        assertTrue(record.alertNow)
+        assertTrue(record.alerted)
+    }
+
     @Test fun runnerConfigValidatesRepositoryAndOrganizationTargets() {
         val repo = RunnerConfig(RunnerTarget.Repository("fm-owner", "runner_repo"), "fm-arm64", setOf("self-hosted"))
         val org = RunnerConfig(RunnerTarget.Organization("fm-org"), "fm-device", emptySet())
