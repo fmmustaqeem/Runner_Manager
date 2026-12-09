@@ -96,12 +96,31 @@ jobs:
         env:
           APP_VERSION_CODE: ${{ inputs.app_version_code }}
           APP_VERSION_NAME: ${{ inputs.app_version_name }}
+          FM_EXPECTED_CERT_SHA256: ${{ vars.FM_EXPECTED_CERT_SHA256 }}
         run: |
           set -Eeuo pipefail
           APK="app/build/outputs/apk/release/app-release.apk"
           test -s "$APK"
           "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging "$APK" | grep -F "package: name='com.fm.runnermanager' versionCode='$APP_VERSION_CODE' versionName='$APP_VERSION_NAME'"
-          "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --verbose "$APK"
+          APKSIGNER="$ANDROID_HOME/build-tools/35.0.1/apksigner"
+          "$APKSIGNER" verify --verbose "$APK"
+
+          if [[ -z "${FM_EXPECTED_CERT_SHA256:-}" ]]; then
+            echo "::error::Repository variable FM_EXPECTED_CERT_SHA256 is missing."
+            exit 1
+          fi
+          EXPECTED_CERT_SHA256="$(printf '%s' "$FM_EXPECTED_CERT_SHA256" | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+          if [[ ! "$EXPECTED_CERT_SHA256" =~ ^[0-9A-F]{64}$ ]]; then
+            echo "::error::FM_EXPECTED_CERT_SHA256 must contain exactly 32 SHA-256 bytes."
+            exit 1
+          fi
+          CERT_OUTPUT="$("$APKSIGNER" verify --print-certs "$APK")"
+          ACTUAL_CERT_SHA256="$(printf '%s\\n' "$CERT_OUTPUT" | sed -n 's/.*certificate SHA-256 digest: //p' | head -n 1 | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+          if [[ -z "$ACTUAL_CERT_SHA256" || "$ACTUAL_CERT_SHA256" != "$EXPECTED_CERT_SHA256" ]]; then
+            echo "::error::APK signing certificate SHA-256 does not match FM_EXPECTED_CERT_SHA256."
+            exit 1
+          fi
+          echo "PASS: APK signing certificate SHA-256 matches the configured FM fingerprint."
 
       - name: Upload signed release APK
         uses: actions/upload-artifact@v4
