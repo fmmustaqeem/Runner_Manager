@@ -200,7 +200,7 @@ A new FM-owned `RuntimeManifestSignatureVerifier` adds detached ECDSA P-256 / SH
 
 The Android update identity is fixed as `applicationId = com.fm.runnermanager` and namespace `com.fm.runnermanager`. The app already uses private, named SharedPreferences stores for account labels, activity history, audit metadata, and local policy settings; Android preserves these during a compatible in-place APK update. The GitHub access token is intentionally memory-only and must be re-authorized after process/app restart.
 
-The app Gradle configuration now supports release version overrides (`appVersionCode` / `appVersionName`, or matching environment variables) and external release signing inputs. Release artifact tasks fail closed if the signing keystore and all required credentials are not supplied. No keystore, private key, or password is committed. The repository currently has no signing secrets, so a signed release APK cannot yet be produced.
+The app Gradle configuration now supports release version overrides (`appVersionCode` / `appVersionName`, or matching environment variables) and external release signing inputs. Release artifact tasks fail closed if the signing keystore and all required credentials are not supplied. No keystore, private key, or password is committed. The four required release-signing Actions secrets have now been provisioned, and the manually dispatched signed-release workflow is configured. Their secret values remain hidden and have not been independently verified. The repository variable `FM_EXPECTED_CERT_SHA256` stores the expected public certificate fingerprint; the workflow now checks the built APK against it. A signed APK has not yet been built or verified.
 
 See [Upgradeable Android releases](docs/UPGRADABLE-RELEASES.md) for signing, versioning, data-preservation rules, runtime separation, and the required real-device upgrade acceptance test.
 
@@ -212,3 +212,15 @@ See [Upgradeable Android releases](docs/UPGRADABLE-RELEASES.md) for signing, ver
 CI run [#18](https://github.com/fmmustaqeem/Runner_Manager/actions/runs/48203059924) passed the JVM tests, Android debug APK assembly, and artifact upload for the initial upgradeable Gradle foundation. The next CI revision adds two explicit regression checks: (1) build a debug APK with versionCode 2/versionName 0.2.0 and inspect the APK manifest, and (2) prove a release build is rejected with the expected fail-closed signing error when the FM keystore is absent.
 
 Persistent local preference stores currently used by the app are `local_account_aliases`, `local_activity_history`, `local_audit_metadata`, and `local_runner_policy`. Keep their names and existing keys stable. GitHub tokens, account/repository selection and metadata caches are in-memory; they are not claimed to survive process death. Same-key in-place update preservation still requires a signed real-device acceptance test.
+
+
+### FM release certificate pinning — 2026-12-09
+
+The repository variable `FM_EXPECTED_CERT_SHA256` has been added with the FM Runner Manager release certificate fingerprint. The manual signed-release workflow now:
+
+- Fails if the expected fingerprint variable is missing or malformed.
+- Verifies the APK signature with Android `apksigner`.
+- Extracts the APK signer certificate SHA-256 digest and compares it with the configured fingerprint.
+- Fails the release if the certificate does not match.
+
+The workflow and documentation change is on `feat/droidrunner-core-integration-2026-12-09` (commit `2600e1a8d8c818cabcbfe2808c9bf9110dfb61de` for the workflow; follow-up documentation commits are on the same branch). The ordinary hosted CI workflow must pass after these edits. The signed-release workflow has **not** been dispatched; no signed APK has been produced. The expected fingerprint comparison is implemented but still needs CI/workflow execution evidence. PR #2 remains unmerged.
