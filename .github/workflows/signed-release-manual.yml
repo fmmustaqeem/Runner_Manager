@@ -100,10 +100,34 @@ jobs:
         run: |
           set -Eeuo pipefail
           APK="app/build/outputs/apk/release/app-release.apk"
-          test -s "$APK"
+          echo "Checking expected APK path: $APK"
+          if [[ ! -s "$APK" ]]; then
+            echo "::error::Expected release APK is missing or empty."
+            echo "Available APK outputs (if any):"
+            find app/build/outputs -maxdepth 6 -type f -name '*.apk' -printf '%p (%s bytes)\n' 2>/dev/null || true
+            exit 1
+          fi
+          ls -lh "$APK"
+
           AAPT="$ANDROID_HOME/build-tools/35.0.1/aapt"
-          BADGING_OUTPUT="$("$AAPT" dump badging "$APK")"
-          PACKAGE_LINE="$(printf '%s\n' "$BADGING_OUTPUT" | grep -m 1 "^package:")"
+          if [[ ! -x "$AAPT" ]]; then
+            echo "::error::aapt executable is missing: $AAPT"
+            ls -la "$ANDROID_HOME/build-tools/35.0.1/" || true
+            exit 1
+          fi
+          echo "aapt version:"
+          "$AAPT" version
+          if ! BADGING_OUTPUT="$("$AAPT" dump badging "$APK" 2>&1)"; then
+            echo "::error::aapt dump badging failed; diagnostic output follows."
+            printf '%s\n' "$BADGING_OUTPUT"
+            exit 1
+          fi
+          PACKAGE_LINE="$(printf '%s\n' "$BADGING_OUTPUT" | grep -m 1 "^package:" || true)"
+          if [[ -z "$PACKAGE_LINE" ]]; then
+            echo "::error::aapt returned no package metadata; first output lines follow."
+            printf '%s\n' "$BADGING_OUTPUT" | head -n 20
+            exit 1
+          fi
           echo "APK package metadata: $PACKAGE_LINE"
           if [[ "$PACKAGE_LINE" != *"name='com.fm.runnermanager'"* ]] || \
              [[ "$PACKAGE_LINE" != *"versionCode='$APP_VERSION_CODE'"* ]] || \
@@ -114,6 +138,10 @@ jobs:
           echo "PASS: APK package name and version metadata match."
 
           APKSIGNER="$ANDROID_HOME/build-tools/35.0.1/apksigner"
+          if [[ ! -x "$APKSIGNER" ]]; then
+            echo "::error::apksigner executable is missing: $APKSIGNER"
+            exit 1
+          fi
           "$APKSIGNER" verify --verbose "$APK"
           echo "PASS: APK signature structure verifies."
 
@@ -134,6 +162,7 @@ jobs:
           echo "Expected signing certificate SHA-256: $EXPECTED_CERT_SHA256"
           if [[ -z "$ACTUAL_CERT_SHA256" ]]; then
             echo "::error::Could not extract the APK signing certificate SHA-256 digest from apksigner output."
+            printf '%s\n' "$CERT_OUTPUT" | head -n 30
             exit 1
           fi
           echo "Actual APK signing certificate SHA-256: $ACTUAL_CERT_SHA256"
