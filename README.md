@@ -185,3 +185,12 @@ Run #6: [GitHub Actions](https://github.com/fmmustaqeem/Runner_Manager/actions/r
 ### Hosted CI run #7 — PASS — 2026-12-09
 
 The corrected feature-branch commit was verified by hosted CI run [#7](https://github.com/fmmustaqeem/Runner_Manager/actions/runs/48200308258) (run ID 48200308258). The complete job **JVM tests and Android debug build** finished with conclusion **success**. All workflow steps completed successfully: checkout, Java 17 setup, Gradle 8.9 setup, Android SDK setup, required SDK package installation, JVM unit tests, Android debug APK assembly, and APK artifact upload. This verifies the 22-test JVM suite and debug APK build in hosted CI. It does **not** verify installation on the user's phone, release signing, live runner registration/listening, or successful execution of a GitHub Actions job. PR #2 remains draft and unmerged; Android/process adapters are still not wired to live runner operations.
+
+
+### Runtime layout and signature verification — 2026-12-09
+
+The Android runtime-layout probe and read-only inspector are now covered by hosted CI run [#11](https://github.com/fmmustaqeem/Runner_Manager/actions/runs/48201510219), which completed successfully: JVM tests, Android debug APK assembly, and artifact upload all passed.
+
+A new FM-owned `RuntimeManifestSignatureVerifier` adds detached ECDSA P-256 / SHA-256 verification over the exact manifest bytes, accepts a comma-separated set of trusted X.509 EC public keys for controlled key rotation, rejects missing/malformed/untrusted signatures and modified manifest bytes, and reports an empty trust store as **Unverifiable** (never Valid). Its test fixtures are attributed to DroidRunner's GPL-2.0 test source; no private signing key is included.
+
+**Important integration boundary:** no FM production trusted public key has been provisioned yet, no signed runtime manifest is currently published by FM, and the verifier is not yet wired into the Android inspector or installer. Therefore the Android inspector continues to report `integrityVerified=false`, and the Runner Start Gate remains closed. This change does not enable downloads, extraction, installation, registration, process execution, or job execution.
