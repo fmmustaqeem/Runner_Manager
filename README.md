@@ -174,3 +174,14 @@ The target is a complete, independent Android ARM64 self-hosted GitHub Actions r
 - Keep the project local-first and free where practical; do not imply that GitHub plan limits, billing, or repository permissions can be bypassed.
 
 A milestone is complete only after its acceptance test passes and the evidence is recorded here. Until then, status remains planned, partial, or unverified.
+
+
+## Signed release verification — 9 December 2026 (Run #5)
+
+- **CI result: PASS.** Manual workflow run [#5](https://github.com/fmmustaqeem/Runner_Manager/actions/runs/48295727455) completed successfully on `main`, commit `c989609228a8de022cddfb4787cbff5b3053713e`.
+- All job steps passed, including Java/Gradle/Android SDK setup, release keystore decode, signed Release APK build, package/version/signature verification, and artifact upload.
+- Uploaded artifact: `runner-manager-signed-release-v0.1.0-1`; artifact ID `16279289095`; size 661,293 bytes; SHA-256 `ec67fac916ae8fd422ef4d5d94187611115bf082243507d7631538de52ff31c8`; expires 8 January 2027.
+- The workflow's certificate verification step passed against the configured expected SHA-256 fingerprint. No secret or private key material is recorded here.
+- This supersedes the earlier statement above that signed APK verification was still pending: **CI signed-APK verification is now passed.**
+- **Still pending on the physical ZTE device:** download the artifact, install it as an in-place update over the existing Runner Manager app (do not uninstall or clear data), then verify app launch, preserved local history/settings, and installed version. Until this real-device test passes, data-preserving upgradeability remains **NOT VERIFIED**.
+- Next step: perform the controlled in-place update only after confirming the artifact is the expected APK and the existing app remains installed. Then proceed to M2 runtime architecture; do not start runner registration or job execution yet.
