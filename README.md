@@ -180,3 +180,8 @@ The first hosted run (#4, [job log](https://github.com/fmmustaqeem/Runner_Manage
 ### Hosted CI run #6 — test assertion correction — 2026-12-09
 
 Run #6: [GitHub Actions](https://github.com/fmmustaqeem/Runner_Manager/actions/runs/48199880329). Android SDK setup, Gradle startup, Android resource/manifest processing, production Kotlin compilation, and test Kotlin compilation succeeded. The test task executed all 22 tests: 21 passed and one failed due only to an outdated expected message in `RunnerStartGateTest.refusesSecondListener`. The gate already denies a second listener with the more precise message "Runner is already active or stopping". The test expectation is updated to match that existing policy. No production logic is weakened or changed. A fresh CI run is required; APK assembly remains unverified until tests pass.
+
+
+### Hosted CI run #7 — PASS — 2026-12-09
+
+The corrected feature-branch commit was verified by hosted CI run [#7](https://github.com/fmmustaqeem/Runner_Manager/actions/runs/48200308258) (run ID 48200308258). The complete job **JVM tests and Android debug build** finished with conclusion **success**. All workflow steps completed successfully: checkout, Java 17 setup, Gradle 8.9 setup, Android SDK setup, required SDK package installation, JVM unit tests, Android debug APK assembly, and APK artifact upload. This verifies the 22-test JVM suite and debug APK build in hosted CI. It does **not** verify installation on the user's phone, release signing, live runner registration/listening, or successful execution of a GitHub Actions job. PR #2 remains draft and unmerged; Android/process adapters are still not wired to live runner operations.
