@@ -170,3 +170,8 @@ The JVM suite now contains 22 tests: seven policy tests, eleven start-gate tests
 ### Hosted CI path — 2026-12-09
 
 A separate `.github/workflows/runner-manager-core-ci.yml` workflow now targets GitHub-hosted Ubuntu runners. It installs Java 17, Gradle 8.9 and Android SDK platform/build-tools 35, then runs `:app:testDebugUnitTest` and `:app:assembleDebug`. It does not use secrets and does not replace the existing ARM64 self-hosted debug workflow. The repository currently has no Gradle Wrapper; this workflow invokes the pinned Gradle 8.9 installation directly. The workflow has been added, but its first run and results are **not yet verified**.
+
+
+### Hosted CI first-run correction — 2026-12-09
+
+The first hosted run (#4, [job log](https://github.com/fmmustaqeem/Runner_Manager/actions/runs/48199439520)) stopped during Android SDK setup, before Gradle, JVM tests, or APK compilation. The setup action's default package list included the obsolete SDK package `tools`; Google's current SDK repository no longer provides it. The workflow now explicitly requests `platform-tools` from the setup action, then installs the required API 35 platform and build-tools packages in the next step. **The corrected workflow has not yet been rerun; tests and APK build remain unverified.**
