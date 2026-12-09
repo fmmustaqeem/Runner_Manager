@@ -4,6 +4,14 @@ Status: execution plan; implementation gates remain evidence-based.
 Target device: ZTE Z2352N, Android 13 / API 33, arm64-v8a, Unisoc T820.
 Product goal: an FM-owned, secure, updateable Android ARM64 GitHub Actions self-hosted runner, subject to compatibility validation.
 
+
+## Compatibility and trust boundary (mandatory gate)
+
+- GitHub's documented self-hosted runner host OS list includes Linux distributions, Windows, and macOS; Android is not listed as a supported host OS. ARM64 is a supported processor architecture for supported host platforms, but that alone does not certify Android compatibility.
+- Therefore the ZTE target is an experimental Android-hosted Linux/PRoot environment. Do not advertise it as supported or enable registration until the exact upstream runner binary, glibc/runtime dependencies, process model, filesystem semantics, signals, and device lifecycle have passed on-device tests.
+- The initial acceptance workflow must run only from a private, owner-controlled test repository. Do not attach this phone to public repositories that accept untrusted fork pull requests or other untrusted workflow code.
+- No privileged secrets, production deployment credentials, or broad account access may be exposed to jobs on this phone. Use a dedicated test account/repository and least privilege.
+
 ## Team model
 
 This repository is currently a personal-account fork, not an organization-managed repository with GitHub Teams. The work is therefore divided into virtual engineering workstreams, tracked in this file and enforced through pull-request CI. Do not represent these workstreams as real GitHub organization teams or claim independent human contributors are assigned.
@@ -42,7 +50,7 @@ This repository is currently a personal-account fork, not an organization-manage
 Exit: clean CI build; signing identity and version policy documented; no unresolved critical review findings.
 
 ### M1 — Runtime provenance and installation
-- [ ] Decide whether an official GitHub Actions runner build is technically supported on Android/ARM64 in the chosen Linux/PRoot environment.
+- [ ] Resolve the unsupported-host-OS gap: prove the official ARM64 Linux runner works inside the selected Android/PRoot environment, or stop and choose a supported host platform.
 - [ ] Record upstream source, exact version, architecture, licence, checksum, and update policy.
 - [ ] Implement signed runtime manifest verification with a provisioned FM public trust key.
 - [ ] Implement staged download, free-space check, extraction, post-install verification, atomic activation, and rollback.
@@ -73,7 +81,7 @@ Exit: account-isolation, expired-auth, denied-permission, disconnect, and token-
 - [ ] Implement runner listener and job state reporting.
 - [ ] Use per-repository/account workspaces with restrictive permissions and cleanup safeguards.
 - [ ] Implement cancellation, timeout, log redaction, and one-job-at-a-time scheduling.
-- [ ] Run a harmless sample workflow in a dedicated test repository.
+- [ ] Run a harmless sample workflow in a dedicated private, owner-controlled test repository; reject untrusted fork PR workflows.
 
 Exit: GitHub reports the phone runner online/listening and one harmless workflow completes successfully with logs and result verified.
 
