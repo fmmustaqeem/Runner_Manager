@@ -17,12 +17,14 @@ val releaseSigningConfigured =
     !releaseStorePassword.isNullOrBlank() &&
     !releaseKeyAlias.isNullOrBlank() &&
     !releaseKeyPassword.isNullOrBlank() &&
-    file(releaseStorePath).isFile
+    (releaseStorePath?.let { file(it).isFile } == true)
 
 val appVersionCode = providers.gradleProperty("appVersionCode")
     .orElse(providers.environmentVariable("APP_VERSION_CODE"))
     .map { it.toInt() }
     .getOrElse(1)
+require(appVersionCode > 0) { "appVersionCode must be a positive integer." }
+
 val appVersionName = providers.gradleProperty("appVersionName")
     .orElse(providers.environmentVariable("APP_VERSION_NAME"))
     .getOrElse("0.1.0")
@@ -39,7 +41,8 @@ android {
         targetSdk = 35
         versionCode = appVersionCode
         versionName = appVersionName
-        buildConfigField("String", "GITHUB_APP_CLIENT_ID", "\"\${configuredGitHubClientId.replace("\\\\", "\\\\\\\\").replace("\\\"", "\\\\\\"")}\\"")
+        val escapedClientId = configuredGitHubClientId.replace("\\", "\\\\").replace("\"", "\\\"")
+        buildConfigField("String", "GITHUB_APP_CLIENT_ID", "\"$escapedClientId\"")
     }
 
     signingConfigs {
