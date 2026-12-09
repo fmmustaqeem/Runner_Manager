@@ -9,6 +9,7 @@ on:
       - feat/live-runner-dashboard-v1-2026-10-14
       - feat/ui-history-complete-v1-2026-10-14
       - feat/github-readonly-connection-v1
+      - feat/droidrunner-core-integration-2026-12-09
       - fix/promote-runner-manager-to-main-2026-10-15
 
 permissions:

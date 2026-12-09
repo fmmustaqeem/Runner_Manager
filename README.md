@@ -140,4 +140,4 @@ An isolated first source slice has now been ported on branch `feat/droidrunner-c
 
 The Kotlin source files retain their policy logic and carry an adaptation/provenance header; their package was relocated so they do not replace or collide with the existing FM dashboard. The existing application ID, namespace, MainActivity, manifest, signing configuration, and DroidRunner installation are unchanged.
 
-**Integration status: source slice committed to the feature branch; not yet wired to the dashboard or Android service.** No runner registration, listener start/stop, runtime installation, or job execution is enabled by this change. Build/test verification and the remaining service/runtime dependency audit are still required before a PR can be considered ready.
+**Integration status: source slice committed to the feature branch; pure-policy unit tests are being added. It is not yet wired to the dashboard or Android service.** No runner registration, listener start/stop, runtime installation, or job execution is enabled by this change. Build/test verification and the remaining service/runtime dependency audit are still required before a PR can be considered ready.
