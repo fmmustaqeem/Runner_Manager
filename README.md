@@ -165,3 +165,8 @@ A second, FM-owned integration slice now defines the boundaries needed before An
 - `RunnerController` — orchestrates runtime, registration and engine inspections; refuses to submit a start request if any inspection fails; never treats a submitted command as proof that the listener is online.
 
 The JVM suite now contains 22 tests: seven policy tests, eleven start-gate tests, and four controller orchestration tests. They are **added, not yet executed**. The ports are interfaces only: no Android foreground service, process execution, runtime installer, GitHub registration API, or runner job execution has been wired. DroidRunner's Android service was inspected and deliberately not copied wholesale because it is tightly coupled to its own notifications, watchdog, device agent, status store, sensors and runtime implementation. Next integration work must implement and test these adapters one at a time.
+
+
+### Hosted CI path — 2026-12-09
+
+A separate `.github/workflows/runner-manager-core-ci.yml` workflow now targets GitHub-hosted Ubuntu runners. It installs Java 17, Gradle 8.9 and Android SDK platform/build-tools 35, then runs `:app:testDebugUnitTest` and `:app:assembleDebug`. It does not use secrets and does not replace the existing ARM64 self-hosted debug workflow. The repository currently has no Gradle Wrapper; this workflow invokes the pinned Gradle 8.9 installation directly. The workflow has been added, but its first run and results are **not yet verified**.
