@@ -351,7 +351,7 @@ class MainActivity : Activity() {
         recordActivity("github_account_entry_added")
         logAudit("github_account_entry_added")
         renderDashboard()
-        Toast.makeText(this, "Account entry added. Connect it to authorize GitHub.", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Account entry added. Connect it to authorize GitHub. The app requests repo scope for private repository access.", Toast.LENGTH_SHORT).show()
     }
 
     private fun removeSelectedAccount() {
@@ -422,7 +422,7 @@ class MainActivity : Activity() {
         }
         AlertDialog.Builder(this)
             .setTitle("GitHub App setup required")
-            .setMessage("This build has no GitHub App Client ID configured. Set GITHUB_APP_CLIENT_ID in the build environment. For local developer testing only, you may enter a public Client ID here. Never enter a password, PAT, client secret, or runner token.")
+            .setMessage("This build has no GitHub OAuth App Client ID configured. Set FM_GITHUB_APP_CLIENT_ID in the build environment. For local developer testing only, you may enter a public Client ID here. Never enter a password, PAT, client secret, or runner token.")
             .setView(input)
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Continue") { _, _ ->
@@ -479,6 +479,8 @@ class MainActivity : Activity() {
                     val result = client.pollDeviceToken(deviceCode)
                     val token = result.accessToken
                     if (!token.isNullOrBlank()) {
+                        val scopes = result.grantedScopes.split(",", " ").map { it.trim() }.filter { it.isNotEmpty() }
+                        if ("repo" !in scopes) throw IllegalStateException("GitHub did not grant the required repo scope")
                         val identity = client.identity(token)
                         val repos = client.repositories(token)
                         runOnUiThread {
@@ -489,12 +491,12 @@ class MainActivity : Activity() {
                             githubAccountSpinner?.adapter = neonAdapter(accountLabels())
                             githubAccountSpinner?.setSelection(accountIds().indexOf(selectedAccount).coerceAtLeast(0), false)
                             if (selectedAccount == slot) {
-                                githubStatusLabel?.text = "GitHub connection: " + identity.login + " • read-only"
+                                githubStatusLabel?.text = "GitHub connection: " + identity.login + " • repo scope"
                                 updateRepositorySpinner()
                             }
                             recordActivity("github_account_connected_readonly", "SUCCESS", slot)
                             logAudit("github_account_connected_readonly")
-                            Toast.makeText(this, "Connected " + identity.login + "; loaded " + repos.size + " repositories. Token remains memory-only.", Toast.LENGTH_LONG).show()
+                            Toast.makeText(this, "Connected " + identity.login + "; loaded " + repos.size + " repositories (repo scope). Token remains memory-only.", Toast.LENGTH_LONG).show()
                         }
                         return@execute
                     }
@@ -530,7 +532,7 @@ class MainActivity : Activity() {
             return
         }
         val clientId = githubClientIds[slot] ?: return
-        githubStatusLabel?.text = "GitHub connection: Refreshing read-only metadata…"
+        githubStatusLabel?.text = "GitHub connection: Refreshing repository metadata…"
         githubExecutor.execute {
             try {
                 val client = GitHubDeviceFlowClient(clientId)
