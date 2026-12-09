@@ -101,9 +101,21 @@ jobs:
           set -Eeuo pipefail
           APK="app/build/outputs/apk/release/app-release.apk"
           test -s "$APK"
-          "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging "$APK" | grep -F "package: name='com.fm.runnermanager' versionCode='$APP_VERSION_CODE' versionName='$APP_VERSION_NAME'"
+          AAPT="$ANDROID_HOME/build-tools/35.0.1/aapt"
+          BADGING_OUTPUT="$("$AAPT" dump badging "$APK")"
+          PACKAGE_LINE="$(printf '%s\n' "$BADGING_OUTPUT" | grep -m 1 "^package:")"
+          echo "APK package metadata: $PACKAGE_LINE"
+          if [[ "$PACKAGE_LINE" != *"name='com.fm.runnermanager'"* ]] || \
+             [[ "$PACKAGE_LINE" != *"versionCode='$APP_VERSION_CODE'"* ]] || \
+             [[ "$PACKAGE_LINE" != *"versionName='$APP_VERSION_NAME'"* ]]; then
+            echo "::error::APK package name or version metadata does not match the requested release inputs."
+            exit 1
+          fi
+          echo "PASS: APK package name and version metadata match."
+
           APKSIGNER="$ANDROID_HOME/build-tools/35.0.1/apksigner"
           "$APKSIGNER" verify --verbose "$APK"
+          echo "PASS: APK signature structure verifies."
 
           if [[ -z "${FM_EXPECTED_CERT_SHA256:-}" ]]; then
             echo "::error::Repository variable FM_EXPECTED_CERT_SHA256 is missing."
