@@ -200,7 +200,7 @@ A new FM-owned `RuntimeManifestSignatureVerifier` adds detached ECDSA P-256 / SH
 
 ### Upgradeable app foundation — 2026-12-09
 
-The Android update identity is fixed as `applicationId = com.fm.runnermanager` and namespace `com.fm.runnermanager`. The app already uses private, named SharedPreferences stores for account labels, activity history, audit metadata, and local policy settings; Android preserves these during a compatible in-place APK update. The GitHub access token is intentionally memory-only and must be re-authorized after process/app restart.
+The Android update identity is fixed as `applicationId = com.fm.runnermanager` and namespace `com.fm.runnermanager`. The app already uses private, named SharedPreferences stores for account labels, activity history, audit metadata, and local policy settings; Android preserves these during a compatible in-place APK update. GitHub OAuth access tokens are stored as per-account AES-256-GCM ciphertext using an Android Keystore key; session restoration still requires live-device verification.
 
 The app Gradle configuration now supports release version overrides (`appVersionCode` / `appVersionName`, or matching environment variables) and external release signing inputs. Release artifact tasks fail closed if the signing keystore and all required credentials are not supplied. No keystore, private key, or password is committed. The four required release-signing Actions secrets have now been provisioned, and the manually dispatched signed-release workflow is configured. Their secret values remain hidden and have not been independently verified. The repository variable `FM_EXPECTED_CERT_SHA256` stores the expected public certificate fingerprint; the workflow now checks the built APK against it. A signed APK has not yet been built or verified.
 
@@ -213,7 +213,7 @@ See [Upgradeable Android releases](docs/UPGRADABLE-RELEASES.md) for signing, ver
 
 CI run [#18](https://github.com/fmmustaqeem/Runner_Manager/actions/runs/48203059924) passed the JVM tests, Android debug APK assembly, and artifact upload for the initial upgradeable Gradle foundation. The next CI revision adds two explicit regression checks: (1) build a debug APK with versionCode 2/versionName 0.2.0 and inspect the APK manifest, and (2) prove a release build is rejected with the expected fail-closed signing error when the FM keystore is absent.
 
-Persistent local preference stores currently used by the app are `local_account_aliases`, `local_activity_history`, `local_audit_metadata`, and `local_runner_policy`. Keep their names and existing keys stable. GitHub tokens, account/repository selection and metadata caches are in-memory; they are not claimed to survive process death. Same-key in-place update preservation still requires a signed real-device acceptance test.
+Persistent local preference stores currently used by the app are `local_account_aliases`, `local_activity_history`, `local_audit_metadata`, and `local_runner_policy`. Keep their names and existing keys stable. GitHub tokens are encrypted in the `encrypted_github_sessions` preference store; account/repository selection and metadata caches remain in-memory unless separately persisted. Same-key in-place update preservation still requires a signed real-device acceptance test.
 
 
 ### FM release certificate pinning — 2026-12-09
@@ -233,3 +233,63 @@ The workflow and documentation change is on `feat/droidrunner-core-integration-2
 After adding the APK signer-certificate SHA-256 comparison, hosted Core CI run [#34](https://github.com/fmmustaqeem/Runner_Manager/actions/runs/48277988265) completed successfully on commit `bee483d722929c186cc7fa88ff72e36d6836ae33`. All 23 reported job steps succeeded, including all JVM unit tests, Android debug APK assembly, version-override verification, release-signing fail-closed verification, and debug artifact upload.
 
 This CI run verifies the ordinary core workflow and repository commit; it does **not** execute the manual signed-release workflow or prove the expected fingerprint against a signed APK. The signed-release workflow remains un-dispatched pending explicit approval. No signed APK or device upgrade test is claimed.
+
+## Device and release status update — 9 December 2026
+
+This section records the latest FM device screenshots and audit-log excerpt supplied on 9 December 2026. Device timestamps below are local device time (Pakistan, UTC+05:00).
+
+### Latest device observations
+
+- The app UI and local dashboard opened successfully.
+- Device metrics shown: RAM 4.11 GiB / 7.27 GiB (56%); disk 141.98 GiB / 229.83 GiB used (61%), with 87.85 GiB free; battery 11%; not charging; battery temperature 33.6°C.
+- CPU usage was reported as unavailable.
+- Activity History and Local Security Audit Log screens were accessible.
+- The account screen showed active slot 12 as **Not connected** and repositories not loaded. A prior history entry showed slot 13 metadata refresh, but this does not establish that slot 13 is currently connected.
+- Runner & job activity showed **DISCONNECTED**. The UI explicitly reported that the runner was not connected to a DroidRunner service/control bridge and that Start/Stop would not launch or stop a runner.
+- Power/job settings (mains-only, ephemeral runner, boot start, battery floor, thermal policy, and minimum free storage) are currently saved locally only. They do not yet enforce runner admission or interrupt jobs.
+- The audit log recorded automatic GitHub-session reconnect events at 16:56:53, 17:00:15, and 17:09:04, alongside local minimum-free-storage preference changes at 16:56:51, 17:00:13, and 17:09:01. These are audit events, not proof of a currently authenticated account or a live runner connection.
+- The log still contains older `runner_start_blocked_no_control_bridge` and `runner_integration_unavailable_viewed` events from October 2026. They are historical and do not establish a current runner process.
+
+### Signed APK workflow status
+
+- The manual signed-release workflow initially produced `app-release-unsigned.apk` instead of the expected signed `app-release.apk`.
+- The root cause identified in `app/build.gradle.kts` was that the release build type did not consume the signing environment variables supplied by the workflow.
+- A signing-configuration correction was committed to `main` (commit `c989609228a8de022cddfb4787cbff5b3053713e`). The next manual workflow run is required to verify the fix.
+- **Signed APK, expected certificate fingerprint, and in-place update are not yet verified.** Do not uninstall the currently installed app or clear its data. Do not call the app upgradeable until a signed APK passes verification and is installed over the existing app with data preservation confirmed.
+
+### Next implementation plan — FM-owned DroidRunner replacement
+
+The target is a complete, independent Android ARM64 self-hosted GitHub Actions runner, not just a dashboard. DroidRunner remains a separate reference project while the FM implementation is built and validated.
+
+1. **M0 — Preserve and baseline:** keep the current app/data; record package ID, version, signing identity, device/runtime details, and current local history. Back up recoverable configuration before any destructive operation.
+2. **M1 — Signed update foundation:** pass the manual release workflow; verify package ID, version metadata, APK signature, and expected SHA-256 certificate; then test in-place update and data preservation.
+3. **M2 — Runtime architecture:** define an FM-owned ARM64 runtime bundle, signed manifest, pinned versions, integrity checks, storage layout, installer, rollback, and safe recovery.
+4. **M3 — Runtime supervisor:** implement a single-listener state machine, foreground service, process supervision, bounded restart/backoff, duplicate-session prevention, and explicit Stop behavior.
+5. **M4 — GitHub registration:** implement device authorization and short-lived registration-token flow, account/repository isolation, least privilege, and safe re-registration without exposing tokens.
+6. **M5 — Actual job execution:** implement listener/job lifecycle, workspace handling, logs, cancellation, result reporting, and a harmless end-to-end Actions workflow on the ZTE Z2352N.
+7. **M6 — Android reliability and policies:** connect battery, thermal, storage, network, boot/unlock, and background-service behavior to real admission/control gates. Remove any UI-only claims once the policies are actually enforced and tested.
+8. **M7 — Full replacement acceptance:** prove FM Runner Manager runs and completes a test job independently, without using DroidRunner as its runtime/control bridge; then verify app/runtime upgrades preserve registration and workspaces.
+
+### Acceptance and safety gates
+
+- A successful build is not a successful signed release; a signed APK is not proof of upgradeability.
+- A GitHub reconnect audit event is not proof that an account is currently connected.
+- A runner showing `Listening for Jobs` is not proof that a job completed.
+- A local policy preference is not an enforced runtime policy.
+- Do not install packages, register a runner, dispatch workflows, delete workspaces, clear app data, or uninstall the reference app without explicit user approval.
+- Keep secrets out of Git, README files, logs, screenshots, and diagnostics.
+- Reuse/adapt DroidRunner code only after checking its licence, source obligations, and technical suitability.
+- Keep the project local-first and free where practical; do not imply that GitHub plan limits, billing, or repository permissions can be bypassed.
+
+A milestone is complete only after its acceptance test passes and the evidence is recorded here. Until then, status remains planned, partial, or unverified.
+
+
+## Signed release verification — 9 December 2026 (Run #5)
+
+- **CI result: PASS.** Manual workflow run [#5](https://github.com/fmmustaqeem/Runner_Manager/actions/runs/48295727455) completed successfully on `main`, commit `c989609228a8de022cddfb4787cbff5b3053713e`.
+- All job steps passed, including Java/Gradle/Android SDK setup, release keystore decode, signed Release APK build, package/version/signature verification, and artifact upload.
+- Uploaded artifact: `runner-manager-signed-release-v0.1.0-1`; artifact ID `16279289095`; size 661,293 bytes; SHA-256 `ec67fac916ae8fd422ef4d5d94187611115bf082243507d7631538de52ff31c8`; expires 8 January 2027.
+- The workflow's certificate verification step passed against the configured expected SHA-256 fingerprint. No secret or private key material is recorded here.
+- This supersedes the earlier statement above that signed APK verification was still pending: **CI signed-APK verification is now passed.**
+- **Still pending on the physical ZTE device:** download the artifact, install it as an in-place update over the existing Runner Manager app (do not uninstall or clear data), then verify app launch, preserved local history/settings, and installed version. Until this real-device test passes, data-preserving upgradeability remains **NOT VERIFIED**.
+- Next step: perform the controlled in-place update only after confirming the artifact is the expected APK and the existing app remains installed. Then proceed to M2 runtime architecture; do not start runner registration or job execution yet.
