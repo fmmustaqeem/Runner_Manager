@@ -21,7 +21,7 @@ class RunnerStartGateTest {
         val runtime = readyRuntime.copy(integrityVerified = false)
         assertEquals(
             RunnerStartGate.Decision.Denied("Runtime integrity is not verified"),
-            RunnerStartGate.evaluate(0, confirmation(), runtime, registered, stopped),
+            RunnerStartGate.evaluate(0, confirmation(), runtime, registered, stopped, nowMillis = 1L),
         )
     }
 
@@ -51,14 +51,14 @@ class RunnerStartGateTest {
     @Test fun allowsVerifiedRegisteredStoppedRunnerWithMatchingConfirmation() {
         assertEquals(
             RunnerStartGate.Decision.Allowed,
-            RunnerStartGate.evaluate(0, confirmation(), readyRuntime, registered, stopped),
+            RunnerStartGate.evaluate(0, confirmation(), readyRuntime, registered, stopped, nowMillis = 1L),
         )
     }
 
     @Test fun refusesUnknownAccountSlot() {
         assertEquals(
             RunnerStartGate.Decision.Denied("Unknown account slot"),
-            RunnerStartGate.evaluate(4, confirmation().copy(accountSlot = 4), readyRuntime, registered, stopped),
+            RunnerStartGate.evaluate(4, confirmation().copy(accountSlot = 4), readyRuntime, registered, stopped, nowMillis = 1L),
         )
     }
 
