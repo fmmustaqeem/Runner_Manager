@@ -36,7 +36,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** Local-first dashboard with explicit GitHub Device Flow authorization and read-only metadata. Runner controls remain disabled. */
+/** Local-first dashboard with GitHub OAuth Device Flow and repository metadata. Runner controls remain disabled. */
 class MainActivity : Activity() {
     private val ink = 0xFFEAF2FF.toInt()
     private val muted = 0xFF9FB2CC.toInt()
@@ -210,7 +210,7 @@ class MainActivity : Activity() {
         runnerPanel.addView(githubStatusLabel!!)
         runnerPanel.addView(text("Runner status: Read-only metadata only; Start/Stop disabled", 13f, muted, false).apply { setPadding(0, dp(5), 0, 0) })
         runnerPanel.addView(Button(this).apply {
-            text = "Connect GitHub (read-only)"
+            text = "Connect GitHub (repo access)"
             setOnClickListener { beginGitHubConnection() }
         }, marginParams(bottom = 6))
         runnerPanel.addView(Button(this).apply {
@@ -224,7 +224,7 @@ class MainActivity : Activity() {
             setOnClickListener {
                 AlertDialog.Builder(this@MainActivity)
                     .setTitle("Runner controls disabled")
-                    .setMessage("GitHub read-only metadata can be loaded after authorization. This screen does not start, stop, register, or dispatch runners. Those controls remain disabled.")
+                    .setMessage("This OAuth App requests the broad GitHub `repo` scope, which grants read/write access to repositories the account can access, including private repositories. FM Runner Manager currently uses it only to read repository and workflow metadata. It does not start, stop, register, or dispatch runners; those controls remain disabled.")
                     .setPositiveButton("Close", null).show()
                 recordActivity("runner_integration_unavailable_viewed")
                 logAudit("runner_integration_unavailable_viewed")
@@ -400,7 +400,7 @@ class MainActivity : Activity() {
     private fun updateGitHubConnectionLabel() {
         val login = githubLoginsBySlot[selectedAccount]
         githubStatusLabel?.text = if (githubTokensBySlot.containsKey(selectedAccount) && login != null)
-            "GitHub connection: " + login + " • read-only"
+            "GitHub connection: " + login + " • repo scope"
         else "GitHub connection: Not connected"
     }
 
