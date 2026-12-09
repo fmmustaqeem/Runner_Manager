@@ -10,10 +10,10 @@ import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 
 /**
- * Minimal GitHub App device-flow + read-only REST client foundation.
+ * Minimal GitHub OAuth App device-flow + REST metadata client.
  *
  * Security boundaries:
- * - Caller must obtain the Client ID from the user's registered GitHub App.
+ * - Caller must obtain the Client ID from the user's registered GitHub OAuth App.
  * - Never pass a client secret or PAT; GitHub App device flow uses a public Client ID.
  * - Call every method off the Android main thread.
  * - Access tokens are accepted only as method arguments and are never persisted or logged here.
@@ -36,7 +36,8 @@ class GitHubDeviceFlowClient(
     data class TokenPoll(
         val accessToken: String? = null,
         val error: String? = null,
-        val intervalSeconds: Long? = null
+        val intervalSeconds: Long? = null,
+        val grantedScopes: String = ""
     )
 
     data class Identity(val login: String, val name: String?)
@@ -67,7 +68,7 @@ class GitHubDeviceFlowClient(
         require(!clientId.contains("\n") && !clientId.contains("\r")) { "Invalid Client ID" }
     }
 
-    /** Start GitHub App device authorization. Do not call on the UI thread. */
+    /** Start GitHub OAuth App device authorization. Do not call on the UI thread. */
     fun requestDeviceCode(): DeviceCode {
         val json = postForm(
             "https://github.com/login/device/code",
@@ -106,7 +107,8 @@ class GitHubDeviceFlowClient(
         return TokenPoll(
             accessToken = token,
             error = json.optString("error").takeIf { it.isNotBlank() },
-            intervalSeconds = json.optLong("interval", 0L).takeIf { it > 0L }
+            intervalSeconds = json.optLong("interval", 0L).takeIf { it > 0L },
+            grantedScopes = json.optString("scope")
         )
     }
 
