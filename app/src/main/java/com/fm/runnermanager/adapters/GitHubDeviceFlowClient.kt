@@ -14,7 +14,7 @@ import java.nio.charset.StandardCharsets
  *
  * Security boundaries:
  * - Caller must obtain the Client ID from the user's registered GitHub OAuth App.
- * - Never pass a client secret or PAT; GitHub App device flow uses a public Client ID.
+ * - Never pass a client secret or PAT; GitHub OAuth App device flow uses a public Client ID.
  * - Call every method off the Android main thread.
  * - Access tokens are accepted only as method arguments and are never persisted or logged here.
  * - Keep token storage/session handling outside this class and use a reviewed encrypted vault.
@@ -64,7 +64,7 @@ class GitHubDeviceFlowClient(
     )
 
     init {
-        require(clientId.isNotBlank()) { "GitHub App Client ID is required" }
+        require(clientId.isNotBlank()) { "GitHub OAuth App Client ID is required" }
         require(!clientId.contains("\n") && !clientId.contains("\r")) { "Invalid Client ID" }
     }
 
