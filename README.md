@@ -126,3 +126,51 @@ A milestone is complete only when its acceptance test passes on a real device an
 
 This repository is currently a **public fork** of `wakilmustaqeem/Runner_Manager`. Its code and GitHub Actions history are publicly visible. It can be developed as a fork without a fixed time limit, but it remains connected to the upstream repository and cannot be made private independently while it remains a public fork. If FM wants a private, independent product repository, first preserve the code/history and deliberately detach or recreate it as a standalone private repository. Do not delete or detach this fork without an explicit decision and backup.
 
+## Device and release status update — 9 December 2026
+
+This section records the latest FM device screenshots and audit-log excerpt supplied on 9 December 2026. Device timestamps below are local device time (Pakistan, UTC+05:00).
+
+### Latest device observations
+
+- The app UI and local dashboard opened successfully.
+- Device metrics shown: RAM 4.11 GiB / 7.27 GiB (56%); disk 141.98 GiB / 229.83 GiB used (61%), with 87.85 GiB free; battery 11%; not charging; battery temperature 33.6°C.
+- CPU usage was reported as unavailable.
+- Activity History and Local Security Audit Log screens were accessible.
+- The account screen showed active slot 12 as **Not connected** and repositories not loaded. A prior history entry showed slot 13 metadata refresh, but this does not establish that slot 13 is currently connected.
+- Runner & job activity showed **DISCONNECTED**. The UI explicitly reported that the runner was not connected to a DroidRunner service/control bridge and that Start/Stop would not launch or stop a runner.
+- Power/job settings (mains-only, ephemeral runner, boot start, battery floor, thermal policy, and minimum free storage) are currently saved locally only. They do not yet enforce runner admission or interrupt jobs.
+- The audit log recorded automatic GitHub-session reconnect events at 16:56:53, 17:00:15, and 17:09:04, alongside local minimum-free-storage preference changes at 16:56:51, 17:00:13, and 17:09:01. These are audit events, not proof of a currently authenticated account or a live runner connection.
+- The log still contains older `runner_start_blocked_no_control_bridge` and `runner_integration_unavailable_viewed` events from October 2026. They are historical and do not establish a current runner process.
+
+### Signed APK workflow status
+
+- The manual signed-release workflow initially produced `app-release-unsigned.apk` instead of the expected signed `app-release.apk`.
+- The root cause identified in `app/build.gradle.kts` was that the release build type did not consume the signing environment variables supplied by the workflow.
+- A signing-configuration correction was committed to `main` (commit `c989609228a8de022cddfb4787cbff5b3053713e`). The next manual workflow run is required to verify the fix.
+- **Signed APK, expected certificate fingerprint, and in-place update are not yet verified.** Do not uninstall the currently installed app or clear its data. Do not call the app upgradeable until a signed APK passes verification and is installed over the existing app with data preservation confirmed.
+
+### Next implementation plan — FM-owned DroidRunner replacement
+
+The target is a complete, independent Android ARM64 self-hosted GitHub Actions runner, not just a dashboard. DroidRunner remains a separate reference project while the FM implementation is built and validated.
+
+1. **M0 — Preserve and baseline:** keep the current app/data; record package ID, version, signing identity, device/runtime details, and current local history. Back up recoverable configuration before any destructive operation.
+2. **M1 — Signed update foundation:** pass the manual release workflow; verify package ID, version metadata, APK signature, and expected SHA-256 certificate; then test in-place update and data preservation.
+3. **M2 — Runtime architecture:** define an FM-owned ARM64 runtime bundle, signed manifest, pinned versions, integrity checks, storage layout, installer, rollback, and safe recovery.
+4. **M3 — Runtime supervisor:** implement a single-listener state machine, foreground service, process supervision, bounded restart/backoff, duplicate-session prevention, and explicit Stop behavior.
+5. **M4 — GitHub registration:** implement device authorization and short-lived registration-token flow, account/repository isolation, least privilege, and safe re-registration without exposing tokens.
+6. **M5 — Actual job execution:** implement listener/job lifecycle, workspace handling, logs, cancellation, result reporting, and a harmless end-to-end Actions workflow on the ZTE Z2352N.
+7. **M6 — Android reliability and policies:** connect battery, thermal, storage, network, boot/unlock, and background-service behavior to real admission/control gates. Remove any UI-only claims once the policies are actually enforced and tested.
+8. **M7 — Full replacement acceptance:** prove FM Runner Manager runs and completes a test job independently, without using DroidRunner as its runtime/control bridge; then verify app/runtime upgrades preserve registration and workspaces.
+
+### Acceptance and safety gates
+
+- A successful build is not a successful signed release; a signed APK is not proof of upgradeability.
+- A GitHub reconnect audit event is not proof that an account is currently connected.
+- A runner showing `Listening for Jobs` is not proof that a job completed.
+- A local policy preference is not an enforced runtime policy.
+- Do not install packages, register a runner, dispatch workflows, delete workspaces, clear app data, or uninstall the reference app without explicit user approval.
+- Keep secrets out of Git, README files, logs, screenshots, and diagnostics.
+- Reuse/adapt DroidRunner code only after checking its licence, source obligations, and technical suitability.
+- Keep the project local-first and free where practical; do not imply that GitHub plan limits, billing, or repository permissions can be bypassed.
+
+A milestone is complete only after its acceptance test passes and the evidence is recorded here. Until then, status remains planned, partial, or unverified.
