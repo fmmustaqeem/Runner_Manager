@@ -305,3 +305,16 @@ A process-level exclusivity primitive has been added in `RunnerInstanceLease.kt`
 - JVM tests cover duplicate acquisition, release/reacquisition, account-slot isolation, and invalid input.
 
 **Integration boundary:** this is a tested building block, not yet connected to a concrete Android foreground service or runner process adapter. The engine must acquire the lease before spawning a listener and hold it until the listener and its streams have fully exited. It does not register a runner, create a runtime, or execute a GitHub Actions job. The test count is now 25 expected cases; the new tests require a fresh hosted CI run before being marked verified.
+
+
+### FM runner engine lease adapter — 2026-12-10
+
+Added `LeasedRunnerEngine.kt`, which implements the existing `RunnerEnginePort` contract and:
+
+- Requires a matching, recent explicit start/stop confirmation at the adapter boundary.
+- Acquires the OS-backed per-account runner lease before delegating process start.
+- Retains the lease while the process reports STARTING, LISTENING, BUSY, or STOPPING.
+- Releases it only after the process reports a terminal state or start fails.
+- Fails closed if a process appears active but this app process does not own its lease.
+
+A `RunnerProcessPort` boundary and JVM fake tests are included. **No production Android/PRoot process launcher or foreground service is connected yet.** The adapter deliberately cannot start a real listener until that separately verified process implementation is supplied. Android UI controls remain disabled.
