@@ -12,7 +12,9 @@
 - Android version/API, supported ABI, internal storage, available RAM, and external-storage-state diagnostics.
 - Copy diagnostics report to clipboard by explicit user action.
 - Local metadata-only audit log for account-label changes and report copies.
-- GitHub App Device Flow and read-only metadata are available in the current code; tokens remain in memory only. No package installation, runner registration, workflow dispatch, or runner Start/Stop is implemented.
+- GitHub OAuth App Device Flow requests the broad `repo` scope (GitHub authorizes read/write repository access); current app code uses it only for identity, repository, workflow-run, and runner metadata reads. Private-repository visibility is implemented in the API client but still requires live device verification.
+- Per-account OAuth tokens are encrypted at rest with an Android Keystore AES-256-GCM key and restored on app launch; plaintext tokens are not written to preferences or logs.
+- No package installation, runner registration, workflow dispatch, or runner Start/Stop is implemented.
 
 ## Purpose
 
@@ -60,7 +62,7 @@ The UI upgrade is being promoted to `main` through a dedicated integration branc
 
 ## Verification status
 
-This remains a **foundation scaffold, not a production runner manager**. Debug APK builds were verified on feature branch `feat/live-runner-dashboard-v1-2026-10-14`, including run `38553960072` at commit `e823caa0637533766c229610e8ec85a969bdc62c`. A follow-up fail-closed policy correction is being built separately. Device installation/runtime testing is still pending. GitHub OAuth, Android Keystore-backed credential storage, live runner monitoring, package installation, and APK signing remain unimplemented. Do not paste secrets into Issues, commits, or chat.
+This remains a **foundation scaffold, not a production runner manager**. Debug APK builds were verified on feature branch `feat/live-runner-dashboard-v1-2026-10-14`, including run `38553960072` at commit `e823caa0637533766c229610e8ec85a969bdc62c`. A follow-up fail-closed policy correction is being built separately. Device installation/runtime testing is still pending. GitHub OAuth Device Flow and Android Keystore-backed encrypted token storage are implemented in the feature branch but still require live-device verification. Live runner registration/execution, package installation, and signed release APK verification remain unimplemented. Do not paste secrets into Issues, commits, or chat.
 
 ## Development approach
 
@@ -83,7 +85,7 @@ The following was observed on the user's ZTE Z2352N (Android 13 / API 33, Unisoc
 - Runner registration completed and GitHub connection succeeded.
 - Latest supplied log (2026-12-08 23:12 UTC): `Connected to GitHub`, runner version `2.337.0`, `Listening for Jobs`.
 - Earlier logs contain duplicate-session conflicts, transient network timeouts/refusals, and an attempted runner update to 2.338.2 that did not complete in the supplied log. These are observations to test, not proof that the current session is broken.
-- No successful job execution was demonstrated in the supplied log (the dashboard showed zero completed/failed jobs). Do not claim job execution is verified yet.
+- A later supplied log (2026-12-10 01:48 UTC) shows the DroidRunner listener connected to GitHub, entered `Listening for Jobs`, and picked up `Build and test debug APK`. The corresponding Android Debug Build workflow run #36 was subsequently confirmed successful with a debug APK artifact uploaded. This verifies job dispatch/pickup and that specific debug build on the DroidRunner test setup; it does not prove that the FM Runner Manager app itself executes jobs, nor that arbitrary workflows are Android/PRoot-compatible.
 
 This is evidence that an ARM64 Android phone can host the tested runner environment and connect to GitHub. It is not yet proof that every GitHub Actions workflow or arbitrary action is compatible with Android/PRoot.
 
@@ -125,6 +127,112 @@ A milestone is complete only when its acceptance test passes on a real device an
 ### Repository ownership and fork status
 
 This repository is currently a **public fork** of `wakilmustaqeem/Runner_Manager`. Its code and GitHub Actions history are publicly visible. It can be developed as a fork without a fixed time limit, but it remains connected to the upstream repository and cannot be made private independently while it remains a public fork. If FM wants a private, independent product repository, first preserve the code/history and deliberately detach or recreate it as a standalone private repository. Do not delete or detach this fork without an explicit decision and backup.
+
+
+
+### DroidRunner core integration — 2026-12-09
+
+An isolated first source slice has now been ported on branch `feat/droidrunner-core-integration-2026-12-09` from `fmmustaqeem/DroidRunner` into `com.fm.runnermanager.runnercore`:
+
+- `RestartPolicy.kt` — bounded listener restart backoff and recoverable connection notices.
+- `SessionConflict.kt` — detects the duplicate-runner-session condition and defines its bounded recovery patience.
+- `BootGapPolicy.kt` — records and describes unattended boot gaps without Android service side effects.
+- `RunnerConfig.kt` — repository/organization target model, credential-source enum, and basic validation.
+- `licenses/DroidRunner-GPL-2.0.txt` — preserves the source project's GPL-2.0 licence text.
+
+The Kotlin source files retain their policy logic and carry an adaptation/provenance header; their package was relocated so they do not replace or collide with the existing FM dashboard. The existing application ID, namespace, MainActivity, manifest, signing configuration, and DroidRunner installation are unchanged.
+
+**Integration status: source slice committed to the feature branch; pure-policy unit tests are being added. It is not yet wired to the dashboard or Android service.** No runner registration, listener start/stop, runtime installation, or job execution is enabled by this change. Build/test verification and the remaining service/runtime dependency audit are still required before a PR can be considered ready.
+
+
+### Runner Core expansion — 2026-12-09
+
+The isolated policy layer now also includes:
+
+- `AdmissionPolicy.kt` — battery, mains-power, thermal and free-storage admission decisions; ordinary constraints require three consecutive samples, while critical heat is urgent.
+- `SupervisorStep.kt` — pure supervisor action ordering, including waiting for an active job on ordinary holds and immediate stop for urgent thermal conditions.
+- `ListenerExit` — distinguishes deliberate policy/service stops from actual listener failures.
+- `AlertPolicy.kt` — thresholded, latched alerts for listener, registration and sign-in failure streaks.
+
+These files contain policy decisions only. Android preference persistence, device sensors, process management, notifications, runtime installation and GitHub API side effects are intentionally not part of this source slice. The JVM test suite now covers seven policy/configuration cases. CI has not yet reported a run for this branch, so tests remain **added but not verified by GitHub Actions**.
+
+### FM adapter contract layer — 2026-12-09
+
+A second, FM-owned integration slice now defines the boundaries needed before Android side effects are connected:
+
+- `RuntimeInstallerPort` — inspect/install runtime; concrete implementation must verify integrity and stage/rollback.
+- `RunnerRegistrationPort` — inspect/register/unregister per account; credentials are represented by a non-secret Keystore handle, never token text.
+- `RunnerEnginePort` — observable runner process lifecycle contract.
+- `RunnerStartGate` — fail-closed preflight requiring a valid account slot, matching account-specific registration, a fresh two-minute start confirmation, installed and integrity-verified runtime, and no existing or stopping listener.
+- `RunnerController` — orchestrates runtime, registration and engine inspections; refuses to submit a start request if any inspection fails; never treats a submitted command as proof that the listener is online.
+
+The JVM suite now contains 22 tests: seven policy tests, eleven start-gate tests, and four controller orchestration tests. They have now been executed in hosted CI; see the latest verification note below. The ports are interfaces only: no Android foreground service, process execution, runtime installer, GitHub registration API, or runner job execution has been wired. DroidRunner's Android service was inspected and deliberately not copied wholesale because it is tightly coupled to its own notifications, watchdog, device agent, status store, sensors and runtime implementation. Next integration work must implement and test these adapters one at a time.
+
+
+### Hosted CI path — 2026-12-09
+
+A separate `.github/workflows/runner-manager-core-ci.yml` workflow now targets GitHub-hosted Ubuntu runners. It installs Java 17, Gradle 8.9 and Android SDK platform/build-tools 35, then runs `:app:testDebugUnitTest` and `:app:assembleDebug`. It does not use secrets and does not replace the existing ARM64 self-hosted debug workflow. The repository currently has no Gradle Wrapper; this workflow invokes the pinned Gradle 8.9 installation directly. The workflow has run; its first SDK setup issue was corrected, and the next run reached unit tests.
+
+
+### Hosted CI first-run correction — 2026-12-09
+
+The first hosted run (#4, [job log](https://github.com/fmmustaqeem/Runner_Manager/actions/runs/48199439520)) stopped during Android SDK setup, before Gradle, JVM tests, or APK compilation. The setup action's default package list included the obsolete SDK package `tools`; Google's current SDK repository no longer provides it. The workflow now explicitly requests `platform-tools` from the setup action, then installs the required API 35 platform and build-tools packages in the next step. **Run #6** passed SDK setup and compiled production and test Kotlin sources, then ran all 22 tests. Twenty-one passed; `refusesSecondListener` failed because its expected denial text was stale (`Runner is already active`) while the gate correctly returned `Runner is already active or stopping`. The test assertion is being aligned with the gate's existing fail-closed behavior; no production policy change is intended. The APK assembly step did not run because the test task failed.
+
+
+### Hosted CI run #6 — test assertion correction — 2026-12-09
+
+Run #6: [GitHub Actions](https://github.com/fmmustaqeem/Runner_Manager/actions/runs/48199880329). Android SDK setup, Gradle startup, Android resource/manifest processing, production Kotlin compilation, and test Kotlin compilation succeeded. The test task executed all 22 tests: 21 passed and one failed due only to an outdated expected message in `RunnerStartGateTest.refusesSecondListener`. The gate already denies a second listener with the more precise message "Runner is already active or stopping". The test expectation is updated to match that existing policy. No production logic is weakened or changed. A fresh CI run is required; APK assembly remains unverified until tests pass.
+
+
+### Hosted CI run #7 — PASS — 2026-12-09
+
+The corrected feature-branch commit was verified by hosted CI run [#7](https://github.com/fmmustaqeem/Runner_Manager/actions/runs/48200308258) (run ID 48200308258). The complete job **JVM tests and Android debug build** finished with conclusion **success**. All workflow steps completed successfully: checkout, Java 17 setup, Gradle 8.9 setup, Android SDK setup, required SDK package installation, JVM unit tests, Android debug APK assembly, and APK artifact upload. This verifies the 22-test JVM suite and debug APK build in hosted CI. It does **not** verify installation on the user's phone, release signing, live runner registration/listening, or successful execution of a GitHub Actions job. PR #2 remains draft and unmerged; Android/process adapters are still not wired to live runner operations.
+
+
+### Runtime layout and signature verification — 2026-12-09
+
+The Android runtime-layout probe and read-only inspector are now covered by hosted CI run [#11](https://github.com/fmmustaqeem/Runner_Manager/actions/runs/48201510219), which completed successfully: JVM tests, Android debug APK assembly, and artifact upload all passed.
+
+A new FM-owned `RuntimeManifestSignatureVerifier` adds detached ECDSA P-256 / SHA-256 verification over the exact manifest bytes, accepts a comma-separated set of trusted X.509 EC public keys for controlled key rotation, rejects missing/malformed/untrusted signatures and modified manifest bytes, and reports an empty trust store as **Unverifiable** (never Valid). Its test fixtures are attributed to DroidRunner's GPL-2.0 test source; no private signing key is included.
+
+**Important integration boundary:** no FM production trusted public key has been provisioned yet, no signed runtime manifest is currently published by FM, and the verifier is not yet wired into the Android inspector or installer. Therefore the Android inspector continues to report `integrityVerified=false`, and the Runner Start Gate remains closed. This change does not enable downloads, extraction, installation, registration, process execution, or job execution.
+
+
+### Upgradeable app foundation — 2026-12-09
+
+The Android update identity is fixed as `applicationId = com.fm.runnermanager` and namespace `com.fm.runnermanager`. The app already uses private, named SharedPreferences stores for account labels, activity history, audit metadata, and local policy settings; Android preserves these during a compatible in-place APK update. GitHub OAuth access tokens are stored as per-account AES-256-GCM ciphertext using an Android Keystore key; session restoration still requires live-device verification.
+
+The app Gradle configuration now supports release version overrides (`appVersionCode` / `appVersionName`, or matching environment variables) and external release signing inputs. Release artifact tasks fail closed if the signing keystore and all required credentials are not supplied. No keystore, private key, or password is committed. The four required release-signing Actions secrets have now been provisioned, and the manually dispatched signed-release workflow is configured. Their secret values remain hidden and have not been independently verified. The repository variable `FM_EXPECTED_CERT_SHA256` stores the expected public certificate fingerprint; the workflow now checks the built APK against it. A signed APK has not yet been built or verified.
+
+See [Upgradeable Android releases](docs/UPGRADABLE-RELEASES.md) for signing, versioning, data-preservation rules, runtime separation, and the required real-device upgrade acceptance test.
+
+**Status:** stable package identity and release-signing/version configuration are being established; no signed baseline APK or real-device in-place upgrade has yet been verified. Do not uninstall the installed app as part of an upgrade test.
+
+
+### Upgradeable build verification — 2026-12-09
+
+CI run [#18](https://github.com/fmmustaqeem/Runner_Manager/actions/runs/48203059924) passed the JVM tests, Android debug APK assembly, and artifact upload for the initial upgradeable Gradle foundation. The next CI revision adds two explicit regression checks: (1) build a debug APK with versionCode 2/versionName 0.2.0 and inspect the APK manifest, and (2) prove a release build is rejected with the expected fail-closed signing error when the FM keystore is absent.
+
+Persistent local preference stores currently used by the app are `local_account_aliases`, `local_activity_history`, `local_audit_metadata`, and `local_runner_policy`. Keep their names and existing keys stable. GitHub tokens are encrypted in the `encrypted_github_sessions` preference store; account/repository selection and metadata caches remain in-memory unless separately persisted. Same-key in-place update preservation still requires a signed real-device acceptance test.
+
+
+### FM release certificate pinning — 2026-12-09
+
+The repository variable `FM_EXPECTED_CERT_SHA256` has been added with the FM Runner Manager release certificate fingerprint. The manual signed-release workflow now:
+
+- Fails if the expected fingerprint variable is missing or malformed.
+- Verifies the APK signature with Android `apksigner`.
+- Extracts the APK signer certificate SHA-256 digest and compares it with the configured fingerprint.
+- Fails the release if the certificate does not match.
+
+The workflow and documentation change is on `feat/droidrunner-core-integration-2026-12-09` (commit `2600e1a8d8c818cabcbfe2808c9bf9110dfb61de` for the workflow; follow-up documentation commits are on the same branch). The ordinary hosted CI workflow must pass after these edits. The signed-release workflow has **not** been dispatched; no signed APK has been produced. The expected fingerprint comparison is implemented but still needs CI/workflow execution evidence. PR #2 remains unmerged.
+
+
+### Certificate-pinning workflow CI — 2026-12-09
+
+After adding the APK signer-certificate SHA-256 comparison, hosted Core CI run [#34](https://github.com/fmmustaqeem/Runner_Manager/actions/runs/48277988265) completed successfully on commit `bee483d722929c186cc7fa88ff72e36d6836ae33`. All 23 reported job steps succeeded, including all JVM unit tests, Android debug APK assembly, version-override verification, release-signing fail-closed verification, and debug artifact upload.
+
+This CI run verifies the ordinary core workflow and repository commit; it does **not** execute the manual signed-release workflow or prove the expected fingerprint against a signed APK. The signed-release workflow remains un-dispatched pending explicit approval. No signed APK or device upgrade test is claimed.
 
 ## Device and release status update — 9 December 2026
 
@@ -185,3 +293,65 @@ A milestone is complete only after its acceptance test passes and the evidence i
 - This supersedes the earlier statement above that signed APK verification was still pending: **CI signed-APK verification is now passed.**
 - **Still pending on the physical ZTE device:** download the artifact, install it as an in-place update over the existing Runner Manager app (do not uninstall or clear data), then verify app launch, preserved local history/settings, and installed version. Until this real-device test passes, data-preserving upgradeability remains **NOT VERIFIED**.
 - Next step: perform the controlled in-place update only after confirming the artifact is the expected APK and the existing app remains installed. Then proceed to M2 runtime architecture; do not start runner registration or job execution yet.
+
+
+### Single-listener lease foundation — 2026-12-10
+
+A process-level exclusivity primitive has been added in `RunnerInstanceLease.kt`:
+
+- Uses an OS-backed exclusive file lock, so a second process or overlapping in-process listener cannot acquire the same account-slot/runner-name lease.
+- The operating system releases the lock if the owning process exits or is force-killed; the persistent lock file contains no token or other credential.
+- Account slots are isolated, runner names are hashed for lock-file naming, and invalid slot/name input is rejected.
+- JVM tests cover duplicate acquisition, release/reacquisition, account-slot isolation, and invalid input.
+
+**Integration boundary:** this is a tested building block, not yet connected to a concrete Android foreground service or runner process adapter. The engine must acquire the lease before spawning a listener and hold it until the listener and its streams have fully exited. It does not register a runner, create a runtime, or execute a GitHub Actions job. The test count is now 25 expected cases; the new tests require a fresh hosted CI run before being marked verified.
+
+
+### FM runner engine lease adapter — 2026-12-10
+
+Added `LeasedRunnerEngine.kt`, which implements the existing `RunnerEnginePort` contract and:
+
+- Requires a matching, recent explicit start/stop confirmation at the adapter boundary.
+- Acquires the OS-backed per-account runner lease before delegating process start.
+- Retains the lease while the process reports STARTING, LISTENING, BUSY, or STOPPING.
+- Releases it only after the process explicitly reports STOPPED; uncertain or FAILED states retain the lease until explicit stop/reconciliation.
+- Fails closed if a process appears active but this app process does not own its lease.
+
+A `RunnerProcessPort` boundary and JVM fake tests are included. **No production Android/PRoot process launcher or foreground service is connected yet.** The adapter deliberately cannot start a real listener until that separately verified process implementation is supplied. Android UI controls remain disabled.
+
+### Core CI verification — 2026-12-10 (Run #77)
+
+- **CI result: PASS.** [Runner Manager Core CI #77](https://github.com/fmmustaqeem/Runner_Manager/actions/runs/48618680052) completed successfully for the README evidence update commit.
+- JVM unit tests passed; Android debug APK assembly passed; version override verification passed; the release build's missing-signing-key fail-closed test passed; debug APK artifact upload passed.
+- Uploaded artifact: `runner-manager-debug-ci`; size 917,622 bytes; artifact ID 16440141042. This is a **debug CI artifact**, not a signed release APK.
+- This validates the current JVM policy/test suite and Android debug build pipeline only. It does not implement or verify FM's PRoot runtime, Android foreground service, runner registration, live listener, or independent job execution.
+
+### Android ARM64 runtime plan — 2026-12-10
+
+A dedicated engineering specification is now available at [docs/ANDROID-ARM64-RUNTIME-PLAN.md](docs/ANDROID-ARM64-RUNTIME-PLAN.md). It defines upstream Linux ARM64 runner pinning, signed-manifest fields, archive SHA-256 verification, safe staged extraction, atomic activation/rollback, Android/PRoot device acceptance tests, and the fail-closed gates before Start can be enabled.
+
+This is a design milestone only. No FM runtime archive has been bundled or installed, no trusted FM runtime signing key has been provisioned in the app, and no production Android foreground-service/process adapter exists yet.
+
+### Runtime manifest parser and signature binding — 2026-12-10
+
+Implemented the first Kotlin runtime-metadata verification layer:
+
+- `RuntimeManifest` parses a strict schema-v1 flat JSON manifest with required-field equality, duplicate-key rejection, bounded input size, HTTPS-only archive URLs, safe archive filenames, ARM64-only architecture, bounded archive size, SHA-256 format validation, positive minimum app version, UTC timestamp format, and key ID validation.
+- `SignedRuntimeManifestVerifier` selects exactly the trusted public key named by `keyId`, then verifies the original unmodified manifest bytes with the existing ECDSA/SHA-256 verifier. Unknown key IDs remain UNVERIFIABLE; malformed/tampered manifests are rejected.
+- Added JVM tests for valid parsing, URL and path rejection, unsupported architecture/schema, malformed digest, duplicate keys, trailing JSON, input size bounds, key selection, unknown keys, and signature tampering.
+
+**Verification status: implementation and tests added, but this commit has not yet been confirmed by a fresh CI run.** No trusted production FM public key is provisioned, no runtime archive is published, and no installer or execution path is connected. Runtime remains fail-closed.
+
+### Runtime archive integrity verification — 2026-12-10
+
+Added `RuntimeArchiveDigestVerifier`, which streams the archive through SHA-256 without loading the full archive into memory. It enforces a bounded expected size, aborts if the stream exceeds the declared size, rejects truncated content, validates the expected digest format, and compares the computed digest using a constant-time byte comparison. JVM tests cover matching content, digest mismatch, truncation, oversize input, malformed digest, and invalid size.
+
+A push-triggered Android Debug Build #58 is pending for commit `d972db6`; this is not yet a passing CI result. The separate Core CI workflow has not been confirmed for this commit. No archive is downloaded or installed, and runtime execution remains disabled pending trusted production keys, installer hardening, and device acceptance tests.
+
+### TAR extraction safety policy foundation — 2026-12-10
+
+Added `SafeTarEntryPolicy` and JVM tests. The policy rejects absolute paths, traversal components, backslashes, control characters, symbolic/hard links, devices, FIFOs, unknown entry types, non-empty directory entries, oversized files, and paths that escape the staging root or cross a pre-existing symlink. This is a validation foundation only: a TAR/GZIP parser and actual extraction/rollback are not yet implemented, so no archive is extracted.
+
+Core CI #102 (run ID `48622297756`) is currently in progress on the latest branch commit; the previous Core CI #96 and Debug Build #58 were cancelled before completion. Do not treat either cancelled run as a test result.
+
+Follow-up hardening: the path policy also rejects drive-qualified paths such as `C:/...` and re-validates paths at the staging resolver boundary (commit `705dc3a`). Core CI #102 was cancelled during Gradle setup before JVM tests ran; the subsequent path-hardening commit has no confirmed CI run yet. No extraction or installer is active.

@@ -56,12 +56,18 @@ jobs:
           FM_RELEASE_STORE_PASSWORD: ${{ secrets.FM_RELEASE_STORE_PASSWORD }}
           FM_RELEASE_KEY_ALIAS: ${{ secrets.FM_RELEASE_KEY_ALIAS }}
           FM_RELEASE_KEY_PASSWORD: ${{ secrets.FM_RELEASE_KEY_PASSWORD }}
+          FM_GITHUB_APP_CLIENT_ID: ${{ vars.FM_GITHUB_APP_CLIENT_ID }}
           APP_VERSION_CODE: ${{ inputs.app_version_code }}
           APP_VERSION_NAME: ${{ inputs.app_version_name }}
         run: |
           set -Eeuo pipefail
           set +x
           umask 077
+
+          if [[ -z "${FM_GITHUB_APP_CLIENT_ID:-}" ]]; then
+            echo "::error::Repository variable FM_GITHUB_APP_CLIENT_ID is missing. Configure the public FM-Runner OAuth Client ID before building the release APK."
+            exit 1
+          fi
 
           for name in FM_RELEASE_KEYSTORE_BASE64 FM_RELEASE_STORE_PASSWORD FM_RELEASE_KEY_ALIAS FM_RELEASE_KEY_PASSWORD; do
             if [[ -z "${!name:-}" ]]; then

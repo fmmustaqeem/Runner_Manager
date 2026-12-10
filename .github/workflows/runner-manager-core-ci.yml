@@ -1,0 +1,78 @@
+name: Runner Manager Core CI
+
+on:
+  push:
+    branches:
+      - feat/droidrunner-core-integration-2026-12-09
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: runner-manager-core-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: JVM tests and Android debug build
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install required Android SDK packages
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.1"
+
+      - name: Run JVM unit tests
+        run: gradle --no-daemon :app:testDebugUnitTest
+
+      - name: Assemble debug APK
+        run: gradle --no-daemon :app:assembleDebug
+
+      - name: Verify version overrides
+        run: |
+          gradle --no-daemon -PappVersionCode=2 -PappVersionName=0.2.0 :app:assembleDebug
+          "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging app/build/outputs/apk/debug/app-debug.apk | grep -F "versionCode='2' versionName='0.2.0'"
+
+      - name: Verify release build fails closed without signing key
+        shell: bash
+        run: |
+          set +e
+          gradle --no-daemon :app:assembleRelease > release-signing-check.log 2>&1
+          status=$?
+          set -e
+          cat release-signing-check.log
+          if [ "$status" -eq 0 ]; then
+            echo "ERROR: unsigned release build unexpectedly succeeded."
+            exit 1
+          fi
+          grep -F "Release signing is not configured." release-signing-check.log
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: runner-manager-debug-ci
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7

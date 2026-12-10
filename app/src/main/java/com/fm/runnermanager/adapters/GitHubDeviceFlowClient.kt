@@ -10,11 +10,11 @@ import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 
 /**
- * Minimal GitHub App device-flow + read-only REST client foundation.
+ * Minimal GitHub OAuth App device-flow + REST metadata client.
  *
  * Security boundaries:
- * - Caller must obtain the Client ID from the user's registered GitHub App.
- * - Never pass a client secret or PAT; GitHub App device flow uses a public Client ID.
+ * - Caller must obtain the Client ID from the user's registered GitHub OAuth App.
+ * - Never pass a client secret or PAT; GitHub OAuth App device flow uses a public Client ID.
  * - Call every method off the Android main thread.
  * - Access tokens are accepted only as method arguments and are never persisted or logged here.
  * - Keep token storage/session handling outside this class and use a reviewed encrypted vault.
@@ -36,7 +36,8 @@ class GitHubDeviceFlowClient(
     data class TokenPoll(
         val accessToken: String? = null,
         val error: String? = null,
-        val intervalSeconds: Long? = null
+        val intervalSeconds: Long? = null,
+        val grantedScopes: String = ""
     )
 
     data class Identity(val login: String, val name: String?)
@@ -63,15 +64,19 @@ class GitHubDeviceFlowClient(
     )
 
     init {
-        require(clientId.isNotBlank()) { "GitHub App Client ID is required" }
+        require(clientId.isNotBlank()) { "GitHub OAuth App Client ID is required" }
         require(!clientId.contains("\n") && !clientId.contains("\r")) { "Invalid Client ID" }
     }
 
-    /** Start GitHub App device authorization. Do not call on the UI thread. */
+    /** Start GitHub OAuth App device authorization. Do not call on the UI thread. */
     fun requestDeviceCode(): DeviceCode {
         val json = postForm(
             "https://github.com/login/device/code",
-            mapOf("client_id" to clientId),
+            mapOf(
+                "client_id" to clientId,
+                // OAuth App repo scope is required to list and read private repositories.
+                "scope" to "repo"
+            ),
             acceptJson = true
         )
         return DeviceCode(
@@ -102,7 +107,8 @@ class GitHubDeviceFlowClient(
         return TokenPoll(
             accessToken = token,
             error = json.optString("error").takeIf { it.isNotBlank() },
-            intervalSeconds = json.optLong("interval", 0L).takeIf { it > 0L }
+            intervalSeconds = json.optLong("interval", 0L).takeIf { it > 0L },
+            grantedScopes = json.optString("scope")
         )
     }
 
