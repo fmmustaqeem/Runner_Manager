@@ -318,3 +318,10 @@ Added `LeasedRunnerEngine.kt`, which implements the existing `RunnerEnginePort` 
 - Fails closed if a process appears active but this app process does not own its lease.
 
 A `RunnerProcessPort` boundary and JVM fake tests are included. **No production Android/PRoot process launcher or foreground service is connected yet.** The adapter deliberately cannot start a real listener until that separately verified process implementation is supplied. Android UI controls remain disabled.
+
+### Core CI verification — 2026-12-10 (Run #77)
+
+- **CI result: PASS.** [Runner Manager Core CI #77](https://github.com/fmmustaqeem/Runner_Manager/actions/runs/48618680052) completed successfully for the README evidence update commit.
+- JVM unit tests passed; Android debug APK assembly passed; version override verification passed; the release build's missing-signing-key fail-closed test passed; debug APK artifact upload passed.
+- Uploaded artifact: `runner-manager-debug-ci`; size 917,622 bytes; artifact ID 16440141042. This is a **debug CI artifact**, not a signed release APK.
+- This validates the current JVM policy/test suite and Android debug build pipeline only. It does not implement or verify FM's PRoot runtime, Android foreground service, runner registration, live listener, or independent job execution.
