@@ -293,3 +293,15 @@ A milestone is complete only after its acceptance test passes and the evidence i
 - This supersedes the earlier statement above that signed APK verification was still pending: **CI signed-APK verification is now passed.**
 - **Still pending on the physical ZTE device:** download the artifact, install it as an in-place update over the existing Runner Manager app (do not uninstall or clear data), then verify app launch, preserved local history/settings, and installed version. Until this real-device test passes, data-preserving upgradeability remains **NOT VERIFIED**.
 - Next step: perform the controlled in-place update only after confirming the artifact is the expected APK and the existing app remains installed. Then proceed to M2 runtime architecture; do not start runner registration or job execution yet.
+
+
+### Single-listener lease foundation — 2026-12-10
+
+A process-level exclusivity primitive has been added in `RunnerInstanceLease.kt`:
+
+- Uses an OS-backed exclusive file lock, so a second process or overlapping in-process listener cannot acquire the same account-slot/runner-name lease.
+- The operating system releases the lock if the owning process exits or is force-killed; the persistent lock file contains no token or other credential.
+- Account slots are isolated, runner names are hashed for lock-file naming, and invalid slot/name input is rejected.
+- JVM tests cover duplicate acquisition, release/reacquisition, account-slot isolation, and invalid input.
+
+**Integration boundary:** this is a tested building block, not yet connected to a concrete Android foreground service or runner process adapter. The engine must acquire the lease before spawning a listener and hold it until the listener and its streams have fully exited. It does not register a runner, create a runtime, or execute a GitHub Actions job. The test count is now 25 expected cases; the new tests require a fresh hosted CI run before being marked verified.
