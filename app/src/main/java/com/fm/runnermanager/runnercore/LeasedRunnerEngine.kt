@@ -39,7 +39,7 @@ class LeasedRunnerEngine(
             } else observed
         }
         val observed = safeSnapshot(accountSlot)
-        if (observed.state !in ACTIVE_STATES) release(accountSlot)
+        if (observed.state == RunnerEngineState.STOPPED) release(accountSlot)
         observed
     }
 
@@ -64,14 +64,19 @@ class LeasedRunnerEngine(
         )
 
         val started = runCatching { process.start(accountSlot) }.getOrElse {
-            lease.close()
-            return@synchronized RunnerEngineSnapshot(RunnerEngineState.FAILED, message = "Runner process start failed")
-        }
-        if (started.state in ACTIVE_STATES) {
+            // The process may have been spawned before the adapter threw. Keep
+            // the lease until an explicit stop/reconciliation proves it is gone.
             leases[accountSlot] = lease
+            return@synchronized RunnerEngineSnapshot(
+                RunnerEngineState.FAILED,
+                message = "Runner start failed; exclusive lease retained until stop/reconciliation",
+            )
+        }
+        if (started.state == RunnerEngineState.STOPPED) {
+            lease.close()
             started
         } else {
-            lease.close()
+            leases[accountSlot] = lease
             started
         }
     }
@@ -87,7 +92,7 @@ class LeasedRunnerEngine(
         val stopped = runCatching { process.stop(accountSlot) }.getOrElse {
             return@synchronized RunnerEngineSnapshot(RunnerEngineState.FAILED, message = "Runner process stop failed")
         }
-        if (stopped.state !in ACTIVE_STATES) release(accountSlot)
+        if (stopped.state == RunnerEngineState.STOPPED) release(accountSlot)
         stopped
     }
 
