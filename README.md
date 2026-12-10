@@ -347,3 +347,9 @@ Implemented the first Kotlin runtime-metadata verification layer:
 Added `RuntimeArchiveDigestVerifier`, which streams the archive through SHA-256 without loading the full archive into memory. It enforces a bounded expected size, aborts if the stream exceeds the declared size, rejects truncated content, validates the expected digest format, and compares the computed digest using a constant-time byte comparison. JVM tests cover matching content, digest mismatch, truncation, oversize input, malformed digest, and invalid size.
 
 A push-triggered Android Debug Build #58 is pending for commit `d972db6`; this is not yet a passing CI result. The separate Core CI workflow has not been confirmed for this commit. No archive is downloaded or installed, and runtime execution remains disabled pending trusted production keys, installer hardening, and device acceptance tests.
+
+### TAR extraction safety policy foundation — 2026-12-10
+
+Added `SafeTarEntryPolicy` and JVM tests. The policy rejects absolute paths, traversal components, backslashes, control characters, symbolic/hard links, devices, FIFOs, unknown entry types, non-empty directory entries, oversized files, and paths that escape the staging root or cross a pre-existing symlink. This is a validation foundation only: a TAR/GZIP parser and actual extraction/rollback are not yet implemented, so no archive is extracted.
+
+Core CI #102 (run ID `48622297756`) is currently in progress on the latest branch commit; the previous Core CI #96 and Debug Build #58 were cancelled before completion. Do not treat either cancelled run as a test result.
