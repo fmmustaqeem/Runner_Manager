@@ -72,6 +72,25 @@ class LeasedRunnerEngineTest {
             directory.deleteRecursively()
         }
     }
+ 
+    @Test fun retainsLeaseWhenProcessStateIsFailedOrUncertain() {
+        val directory = createTempDir(prefix = "fm-engine-")
+        val process = FakeProcess()
+        try {
+            val engine = engine(directory, process)
+            engine.start(0, confirm(ConfirmedRunnerAction.START_RUNNER))
+            process.current = RunnerEngineSnapshot(RunnerEngineState.FAILED, message = "status uncertain")
+            assertEquals(RunnerEngineState.FAILED, engine.snapshot(0).state)
+            assertNull(RunnerInstanceLease.tryAcquire(directory, 0, "fm-runner-account-0"))
+            process.current = RunnerEngineSnapshot(RunnerEngineState.STOPPED)
+            assertEquals(RunnerEngineState.STOPPED, engine.stop(0, confirm(ConfirmedRunnerAction.STOP_RUNNER)).state)
+            val reacquired = RunnerInstanceLease.tryAcquire(directory, 0, "fm-runner-account-0")
+            assertNotNull(reacquired)
+            reacquired!!.close()
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
 
     private fun engine(directory: File, process: FakeProcess) =
         LeasedRunnerEngine(directory, process) { confirmationTime }
