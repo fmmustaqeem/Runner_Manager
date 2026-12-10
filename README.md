@@ -341,3 +341,9 @@ Implemented the first Kotlin runtime-metadata verification layer:
 - Added JVM tests for valid parsing, URL and path rejection, unsupported architecture/schema, malformed digest, duplicate keys, trailing JSON, input size bounds, key selection, unknown keys, and signature tampering.
 
 **Verification status: implementation and tests added, but this commit has not yet been confirmed by a fresh CI run.** No trusted production FM public key is provisioned, no runtime archive is published, and no installer or execution path is connected. Runtime remains fail-closed.
+
+### Runtime archive integrity verification — 2026-12-10
+
+Added `RuntimeArchiveDigestVerifier`, which streams the archive through SHA-256 without loading the full archive into memory. It enforces a bounded expected size, aborts if the stream exceeds the declared size, rejects truncated content, validates the expected digest format, and compares the computed digest using a constant-time byte comparison. JVM tests cover matching content, digest mismatch, truncation, oversize input, malformed digest, and invalid size.
+
+A push-triggered Android Debug Build #58 is pending for commit `d972db6`; this is not yet a passing CI result. The separate Core CI workflow has not been confirmed for this commit. No archive is downloaded or installed, and runtime execution remains disabled pending trusted production keys, installer hardening, and device acceptance tests.
