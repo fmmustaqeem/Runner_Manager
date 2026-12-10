@@ -353,3 +353,5 @@ A push-triggered Android Debug Build #58 is pending for commit `d972db6`; this i
 Added `SafeTarEntryPolicy` and JVM tests. The policy rejects absolute paths, traversal components, backslashes, control characters, symbolic/hard links, devices, FIFOs, unknown entry types, non-empty directory entries, oversized files, and paths that escape the staging root or cross a pre-existing symlink. This is a validation foundation only: a TAR/GZIP parser and actual extraction/rollback are not yet implemented, so no archive is extracted.
 
 Core CI #102 (run ID `48622297756`) is currently in progress on the latest branch commit; the previous Core CI #96 and Debug Build #58 were cancelled before completion. Do not treat either cancelled run as a test result.
+
+Follow-up hardening: the path policy also rejects drive-qualified paths such as `C:/...` and re-validates paths at the staging resolver boundary (commit `705dc3a`). Core CI #102 was cancelled during Gradle setup before JVM tests ran; the subsequent path-hardening commit has no confirmed CI run yet. No extraction or installer is active.
