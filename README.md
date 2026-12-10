@@ -331,3 +331,13 @@ A `RunnerProcessPort` boundary and JVM fake tests are included. **No production 
 A dedicated engineering specification is now available at [docs/ANDROID-ARM64-RUNTIME-PLAN.md](docs/ANDROID-ARM64-RUNTIME-PLAN.md). It defines upstream Linux ARM64 runner pinning, signed-manifest fields, archive SHA-256 verification, safe staged extraction, atomic activation/rollback, Android/PRoot device acceptance tests, and the fail-closed gates before Start can be enabled.
 
 This is a design milestone only. No FM runtime archive has been bundled or installed, no trusted FM runtime signing key has been provisioned in the app, and no production Android foreground-service/process adapter exists yet.
+
+### Runtime manifest parser and signature binding — 2026-12-10
+
+Implemented the first Kotlin runtime-metadata verification layer:
+
+- `RuntimeManifest` parses a strict schema-v1 flat JSON manifest with required-field equality, duplicate-key rejection, bounded input size, HTTPS-only archive URLs, safe archive filenames, ARM64-only architecture, bounded archive size, SHA-256 format validation, positive minimum app version, UTC timestamp format, and key ID validation.
+- `SignedRuntimeManifestVerifier` selects exactly the trusted public key named by `keyId`, then verifies the original unmodified manifest bytes with the existing ECDSA/SHA-256 verifier. Unknown key IDs remain UNVERIFIABLE; malformed/tampered manifests are rejected.
+- Added JVM tests for valid parsing, URL and path rejection, unsupported architecture/schema, malformed digest, duplicate keys, trailing JSON, input size bounds, key selection, unknown keys, and signature tampering.
+
+**Verification status: implementation and tests added, but this commit has not yet been confirmed by a fresh CI run.** No trusted production FM public key is provisioned, no runtime archive is published, and no installer or execution path is connected. Runtime remains fail-closed.
