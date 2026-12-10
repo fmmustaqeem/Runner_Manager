@@ -18,7 +18,7 @@ object SafeTarEntryPolicy {
 
     fun validateEntryPath(name: String): String {
         require(name.isNotEmpty() && name.length <= 4096) { "Archive entry path is empty or too long" }
-        require(!name.startsWith("/") && !name.startsWith("\\")) { "Absolute archive paths are forbidden" }
+        require(!name.startsWith("/") && !name.startsWith("\\") && !name.matches(Regex("^[A-Za-z]:.*"))) { "Absolute archive paths are forbidden" }
         require(!name.contains("\\")) { "Backslashes are forbidden in archive paths" }
         require(name.none { it.code == 0 || it.code < 0x20 }) { "Control characters are forbidden in archive paths" }
         val parts = name.split("/")
@@ -41,6 +41,7 @@ object SafeTarEntryPolicy {
     }
 
     fun resolveInside(stagingRoot: File, validatedRelativePath: String): File {
+        val safeRelativePath = validateEntryPath(validatedRelativePath)
         val root = stagingRoot.canonicalFile
         require(root.isDirectory && !Files.isSymbolicLink(root.toPath())) { "Staging root must be a real directory" }
         val target = File(root, safeRelativePath).canonicalFile
