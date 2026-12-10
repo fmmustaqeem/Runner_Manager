@@ -50,6 +50,66 @@ class RunnerCorePolicyTest {
         assertFalse(ListenerExit.countsAsFailure(ListenerExit.Kind.POLICY_STOP))
     }
 
+    @Test fun supervisorReportsPendingOnceAndStartsOnlyWhenAllowedAndDue() {
+        val pending = SupervisorStep.decide(
+            Admission.Pending("battery threshold needs confirmation"),
+            hasProcess = false, jobRunning = false, nowMillis = 10_000,
+            nextStartAtMillis = 0, reportedFor = null, held = false,
+        )
+        assertEquals(
+            listOf(SupervisorStep.Action.ReportCondition("battery threshold needs confirmation")),
+            pending.actions,
+        )
+
+        val repeated = SupervisorStep.decide(
+            Admission.Pending("battery threshold needs confirmation"),
+            hasProcess = false, jobRunning = false, nowMillis = 11_000,
+            nextStartAtMillis = 0, reportedFor = "battery threshold needs confirmation", held = false,
+        )
+        assertTrue(repeated.actions.isEmpty())
+
+        val recovering = SupervisorStep.decide(
+            Admission.Allowed, hasProcess = false, jobRunning = false,
+            nowMillis = 12_000, nextStartAtMillis = 13_000,
+            reportedFor = "low battery", held = true,
+        )
+        assertEquals(listOf(SupervisorStep.Action.Resume), recovering.actions)
+
+        val due = SupervisorStep.decide(
+            Admission.Allowed, hasProcess = false, jobRunning = false,
+            nowMillis = 13_000, nextStartAtMillis = 13_000,
+            reportedFor = null, held = false,
+        )
+        assertEquals(
+            listOf(SupervisorStep.Action.SweepStrays, SupervisorStep.Action.Start),
+            due.actions,
+        )
+    }
+
+    @Test fun listenerExitClassificationSeparatesExpectedStopsFromFailures() {
+        assertEquals(
+            ListenerExit.Kind.SERVICE_STOP,
+            ListenerExit.classify(stopRequested = true, stoppedOnPurpose = false, ephemeral = false, exitCode = 1),
+        )
+        assertEquals(
+            ListenerExit.Kind.POLICY_STOP,
+            ListenerExit.classify(stopRequested = false, stoppedOnPurpose = true, ephemeral = false, exitCode = 130),
+        )
+        assertEquals(
+            ListenerExit.Kind.JOB_COMPLETED,
+            ListenerExit.classify(stopRequested = false, stoppedOnPurpose = false, ephemeral = true, exitCode = 0),
+        )
+        assertEquals(
+            ListenerExit.Kind.FAILURE,
+            ListenerExit.classify(stopRequested = false, stoppedOnPurpose = false, ephemeral = false, exitCode = 130),
+        )
+        assertFalse(ListenerExit.countsAsFailure(ListenerExit.Kind.SERVICE_STOP))
+        assertFalse(ListenerExit.countsAsFailure(ListenerExit.Kind.JOB_COMPLETED))
+        assertTrue(ListenerExit.countsAsFailure(ListenerExit.Kind.FAILURE))
+        assertTrue(ListenerExit.clearsBackoff(ListenerExit.Kind.POLICY_STOP))
+        assertTrue(ListenerExit.clearsBackoff(ListenerExit.Kind.JOB_COMPLETED))
+    }
+
     @Test fun alertsAreThresholdedAndLatched() {
         assertFalse(AlertPolicy.shouldAlert(AlertPolicy.Failure.LISTENER, 3, false))
         assertTrue(AlertPolicy.shouldAlert(AlertPolicy.Failure.LISTENER, 4, false))
