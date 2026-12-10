@@ -85,7 +85,7 @@ The following was observed on the user's ZTE Z2352N (Android 13 / API 33, Unisoc
 - Runner registration completed and GitHub connection succeeded.
 - Latest supplied log (2026-12-08 23:12 UTC): `Connected to GitHub`, runner version `2.337.0`, `Listening for Jobs`.
 - Earlier logs contain duplicate-session conflicts, transient network timeouts/refusals, and an attempted runner update to 2.338.2 that did not complete in the supplied log. These are observations to test, not proof that the current session is broken.
-- No successful job execution was demonstrated in the supplied log (the dashboard showed zero completed/failed jobs). Do not claim job execution is verified yet.
+- A later supplied log (2026-12-10 01:48 UTC) shows the DroidRunner listener connected to GitHub, entered `Listening for Jobs`, and picked up `Build and test debug APK`. The corresponding Android Debug Build workflow run #36 was subsequently confirmed successful with a debug APK artifact uploaded. This verifies job dispatch/pickup and that specific debug build on the DroidRunner test setup; it does not prove that the FM Runner Manager app itself executes jobs, nor that arbitrary workflows are Android/PRoot-compatible.
 
 This is evidence that an ARM64 Android phone can host the tested runner environment and connect to GitHub. It is not yet proof that every GitHub Actions workflow or arbitrary action is compatible with Android/PRoot.
 
