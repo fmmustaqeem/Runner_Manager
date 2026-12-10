@@ -43,7 +43,7 @@ object SafeTarEntryPolicy {
     fun resolveInside(stagingRoot: File, validatedRelativePath: String): File {
         val root = stagingRoot.canonicalFile
         require(root.isDirectory && !Files.isSymbolicLink(root.toPath())) { "Staging root must be a real directory" }
-        val target = File(root, validatedRelativePath).canonicalFile
+        val target = File(root, safeRelativePath).canonicalFile
         val rootPath = root.toPath()
         val targetPath = target.toPath()
         require(targetPath != rootPath && targetPath.startsWith(rootPath)) { "Archive path escapes staging directory" }
