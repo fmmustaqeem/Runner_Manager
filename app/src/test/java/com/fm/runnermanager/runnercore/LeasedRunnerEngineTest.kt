@@ -13,12 +13,12 @@ class LeasedRunnerEngineTest {
         try {
             val engine = engine(directory, process)
             assertEquals(RunnerEngineState.STARTING, engine.start(0, confirm(ConfirmedRunnerAction.START_RUNNER)).state)
-            assertNotNull(RunnerInstanceLease.tryAcquire(directory, 0, "fm-runner-account-0").also {
-                // The engine owns the lock, so this second acquisition must fail.
-                assertNull(it)
-            })
-        } catch (_: AssertionError) {
-            // The null assertion above is the expected exclusivity result.
+            assertNull(RunnerInstanceLease.tryAcquire(directory, 0, "fm-runner-account-0"))
+            process.current = RunnerEngineSnapshot(RunnerEngineState.STOPPED)
+            assertEquals(RunnerEngineState.STOPPED, engine.snapshot(0).state)
+            val reacquired = RunnerInstanceLease.tryAcquire(directory, 0, "fm-runner-account-0")
+            assertNotNull(reacquired)
+            reacquired!!.close()
         } finally {
             directory.deleteRecursively()
         }
@@ -35,7 +35,7 @@ class LeasedRunnerEngineTest {
             )
             assertEquals(
                 RunnerEngineState.FAILED,
-                engine.start(0, confirm(ConfirmedRunnerAction.START_RUNNER, 1L)).state,
+                engine.start(0, confirm(ConfirmedRunnerAction.START_RUNNER, -200_001L)).state,
             )
             assertEquals(0, process.startCalls)
         } finally {
@@ -49,7 +49,6 @@ class LeasedRunnerEngineTest {
         try {
             val engine = engine(directory, process)
             engine.start(1, confirm(ConfirmedRunnerAction.START_RUNNER, slot = 1))
-            process.current = RunnerEngineSnapshot(RunnerEngineState.STOPPED)
             assertEquals(
                 RunnerEngineState.STOPPED,
                 engine.stop(1, confirm(ConfirmedRunnerAction.STOP_RUNNER, slot = 1)).state,
