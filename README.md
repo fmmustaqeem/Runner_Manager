@@ -314,7 +314,7 @@ Added `LeasedRunnerEngine.kt`, which implements the existing `RunnerEnginePort` 
 - Requires a matching, recent explicit start/stop confirmation at the adapter boundary.
 - Acquires the OS-backed per-account runner lease before delegating process start.
 - Retains the lease while the process reports STARTING, LISTENING, BUSY, or STOPPING.
-- Releases it only after the process reports a terminal state or start fails.
+- Releases it only after the process explicitly reports STOPPED; uncertain or FAILED states retain the lease until explicit stop/reconciliation.
 - Fails closed if a process appears active but this app process does not own its lease.
 
 A `RunnerProcessPort` boundary and JVM fake tests are included. **No production Android/PRoot process launcher or foreground service is connected yet.** The adapter deliberately cannot start a real listener until that separately verified process implementation is supplied. Android UI controls remain disabled.
