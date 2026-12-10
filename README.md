@@ -325,3 +325,9 @@ A `RunnerProcessPort` boundary and JVM fake tests are included. **No production 
 - JVM unit tests passed; Android debug APK assembly passed; version override verification passed; the release build's missing-signing-key fail-closed test passed; debug APK artifact upload passed.
 - Uploaded artifact: `runner-manager-debug-ci`; size 917,622 bytes; artifact ID 16440141042. This is a **debug CI artifact**, not a signed release APK.
 - This validates the current JVM policy/test suite and Android debug build pipeline only. It does not implement or verify FM's PRoot runtime, Android foreground service, runner registration, live listener, or independent job execution.
+
+### Android ARM64 runtime plan — 2026-12-10
+
+A dedicated engineering specification is now available at [docs/ANDROID-ARM64-RUNTIME-PLAN.md](docs/ANDROID-ARM64-RUNTIME-PLAN.md). It defines upstream Linux ARM64 runner pinning, signed-manifest fields, archive SHA-256 verification, safe staged extraction, atomic activation/rollback, Android/PRoot device acceptance tests, and the fail-closed gates before Start can be enabled.
+
+This is a design milestone only. No FM runtime archive has been bundled or installed, no trusted FM runtime signing key has been provisioned in the app, and no production Android foreground-service/process adapter exists yet.
