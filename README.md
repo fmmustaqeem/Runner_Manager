@@ -185,3 +185,25 @@ A milestone is complete only after its acceptance test passes and the evidence i
 - This supersedes the earlier statement above that signed APK verification was still pending: **CI signed-APK verification is now passed.**
 - **Still pending on the physical ZTE device:** download the artifact, install it as an in-place update over the existing Runner Manager app (do not uninstall or clear data), then verify app launch, preserved local history/settings, and installed version. Until this real-device test passes, data-preserving upgradeability remains **NOT VERIFIED**.
 - Next step: perform the controlled in-place update only after confirming the artifact is the expected APK and the existing app remains installed. Then proceed to M2 runtime architecture; do not start runner registration or job execution yet.
+
+
+## FM progress log — 15–17 December 2026
+
+### FM Home Actions screen
+
+- Draft PR [#5](https://github.com/fmmustaqeem/Runner_Manager/pull/5), branch `feat/fm-home-actions-screen`, adds an `FM Home Actions` entry and a separate scrollable page.
+- The page currently reports bridge status as **NOT CONNECTED**. Run controls remain disabled and the page is read-only; this is a UI foundation, not a live task transport.
+- The PR documents the screen and navigation. No merge, APK build from this PR, APK installation, worker connection, or action execution is claimed.
+
+### Non-regression and release requirements
+
+- Keep all existing dashboard, setup, terminal, and runner controls. New screens must be additive and provide a working route back.
+- The terminal must remain available through navigation and app lifecycle changes. A service-owned, reconnectable terminal session and regression tests are still required; do not mark terminal persistence complete based only on UI presence.
+- The signed-release CI verification recorded above is separate from PR #5. Physical ZTE in-place update and preservation of app data/settings remain **NOT VERIFIED**.
+- Keep the project local-first and free; do not enable a bridge, register a runner, or run jobs until the relevant connection and permissions are explicitly approved.
+
+### Next steps
+
+1. Review and merge only after PR #5's navigation and regression checks pass.
+2. Add bridge connection as a separate, disabled-by-default milestone with explicit authorization and read-only acceptance tests.
+3. Build and verify an APK, then perform a controlled in-place device update only with approval.
