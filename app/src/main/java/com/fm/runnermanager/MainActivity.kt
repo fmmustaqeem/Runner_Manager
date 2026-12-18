@@ -121,6 +121,11 @@ class MainActivity : Activity() {
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(4) })
         root.addView(quickActions, marginParams(bottom = 8))
 
+        root.addView(Button(this).apply {
+            text = "FM Home Actions  →"
+            setOnClickListener { showFmHomeActions() }
+        }, marginParams(bottom = 12))
+
         section(root, "Device health")
         val metrics = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -275,6 +280,104 @@ class MainActivity : Activity() {
         })
         root.addView(text("Safety: access token memory-only • no credentials logged • no packages installed • runner controls disabled",
             12f, muted, false).apply { setPadding(0, dp(10), 0, 0) })
+        styleTree(root)
+    }
+
+
+    /**
+     * Dedicated FM Home action page. This is a UI foundation only:
+     * no task submission or execution is enabled until the authenticated
+     * local bridge and verified result channel are implemented.
+     */
+    private fun showFmHomeActions() {
+        recordActivity("fm_home_actions_page_opened")
+        logAudit("fm_home_actions_page_opened")
+
+        val scroll = ScrollView(this)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(22), dp(18), dp(28))
+            setBackgroundColor(this@MainActivity.background)
+        }
+        scroll.addView(root)
+        setContentView(scroll)
+
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(18), dp(18), dp(18))
+            background = roundedPanel(panel, 22)
+        }
+        hero.addView(text("FM HOME ACTIONS", 23f, ink, true))
+        hero.addView(text("LOCAL DEVICE CONTROL • READ-ONLY", 12f, accent, true)
+            .apply { setPadding(0, dp(6), 0, dp(8)) })
+        hero.addView(text(
+            "A dedicated workspace for approved FM Home actions on this device. The secure device bridge is not connected yet.",
+            13f, muted, false
+        ))
+        root.addView(hero, marginParams(bottom = 12))
+
+        val status = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            background = roundedPanel(panel, 18)
+        }
+        status.addView(text("BRIDGE STATUS", 12f, accent, true))
+        status.addView(text("NOT CONNECTED", 18f, 0xFFFFC66D.toInt(), true)
+            .apply { setPadding(0, dp(5), 0, dp(5)) })
+        status.addView(text(
+            "No task is submitted from this page. Run controls remain disabled until FM Home authorization, protected worker credentials, and authenticated result delivery are available.",
+            13f, muted, false
+        ))
+        root.addView(status, marginParams(bottom = 12))
+
+        section(root, "Approved read-only actions")
+        val actions = listOf(
+            Triple("Device health", "device.health", "Bounded device/runtime health probe"),
+            Triple("Repository status", "repo.status", "Fixed checkout metadata only"),
+            Triple("Bridge self-test", "bridge.self_test", "Local protocol and connectivity checks")
+        )
+        actions.forEach { (label, actionId, description) ->
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(14), dp(13), dp(14), dp(13))
+                background = roundedPanel(panel, 16)
+            }
+            card.addView(text(label, 16f, ink, true))
+            card.addView(text(actionId + " • observe:read", 12f, accent, true)
+                .apply { setPadding(0, dp(4), 0, dp(4)) })
+            card.addView(text(description, 12f, muted, false))
+            card.addView(Button(this).apply {
+                text = "Run unavailable — bridge not connected"
+                isEnabled = false
+                contentDescription = "Disabled until authenticated FM Home device bridge is ready"
+            }, marginParams(bottom = 0))
+            root.addView(card, marginParams(bottom = 8))
+        }
+
+        section(root, "Execution safeguards")
+        val safeguards = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(13), dp(14), dp(13))
+            background = roundedPanel(panel, 16)
+        }
+        listOf(
+            "Fixed allowlist only — no arbitrary shell commands or file paths.",
+            "Fresh authorization required when a task is queued and again when it executes.",
+            "Device worker remains read-only; write capabilities are not exposed here.",
+            "Results must be authenticated and displayed with their execution status."
+        ).forEach { safeguards.addView(text("• " + it, 12f, muted, false).apply {
+            setPadding(0, dp(3), 0, dp(3))
+        }) }
+        root.addView(safeguards, marginParams(bottom = 12))
+
+        root.addView(Button(this).apply {
+            text = "← Back to main dashboard"
+            setOnClickListener { renderDashboard(); refreshMetrics() }
+        }, marginParams(bottom = 8))
+        root.addView(text(
+            "Status: UI foundation only. FM Home local enqueue/worker CLIs exist separately; Android task submission, execution bridge, and result reporting are not yet implemented.",
+            11f, muted, false
+        ))
         styleTree(root)
     }
 

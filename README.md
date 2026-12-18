@@ -185,3 +185,21 @@ A milestone is complete only after its acceptance test passes and the evidence i
 - This supersedes the earlier statement above that signed APK verification was still pending: **CI signed-APK verification is now passed.**
 - **Still pending on the physical ZTE device:** download the artifact, install it as an in-place update over the existing Runner Manager app (do not uninstall or clear data), then verify app launch, preserved local history/settings, and installed version. Until this real-device test passes, data-preserving upgradeability remains **NOT VERIFIED**.
 - Next step: perform the controlled in-place update only after confirming the artifact is the expected APK and the existing app remains installed. Then proceed to M2 runtime architecture; do not start runner registration or job execution yet.
+
+
+## FM Home Actions screen — 17 December 2026
+
+- Added a separate **FM Home Actions** page, reachable from a new button on the main dashboard. The existing dashboard sections and account controls remain in place.
+- The page presents the fixed read-only action catalogue: `device.health`, `repo.status`, and `bridge.self_test`, with their intended `observe:read` scope.
+- The bridge is clearly shown as **NOT CONNECTED**. Run buttons are disabled; this UI change does not submit or execute tasks.
+- The page documents the required local FM Home authorization service, protected worker identity, fresh enqueue/execute authorization, and authenticated result delivery.
+- Current implementation status: **UI foundation added; Android authenticated bridge, local service lifecycle, worker provisioning, and result reporting remain NOT IMPLEMENTED / NOT VERIFIED.**
+- No signing credentials, tokens, or private key material were added. No APK release was generated, and no device installation or app-data migration was performed.
+
+
+### FM Home Actions screen PR #5 status — 2026-12-18
+
+- PR #5 adds a separate FM Home Actions screen and a navigation entry without removing the existing dashboard sections.
+- The action catalogue is read-only: `device.health`, `repo.status`, and `bridge.self_test`. Run controls remain disabled and the UI reports `NOT CONNECTED` until authenticated Android dispatch and verified result delivery exist.
+- Source review is recorded in the PR. Android CI has not been run for this branch; the repository's device workflow is manual and was not dispatched. No APK installation, release, token provisioning, or live task execution is claimed.
+- PR remains Draft and unmerged.
