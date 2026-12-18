@@ -195,3 +195,11 @@ A milestone is complete only after its acceptance test passes and the evidence i
 - The page documents the required local FM Home authorization service, protected worker identity, fresh enqueue/execute authorization, and authenticated result delivery.
 - Current implementation status: **UI foundation added; Android authenticated bridge, local service lifecycle, worker provisioning, and result reporting remain NOT IMPLEMENTED / NOT VERIFIED.**
 - No signing credentials, tokens, or private key material were added. No APK release was generated, and no device installation or app-data migration was performed.
+
+
+### FM Home Actions screen PR #5 status — 2026-12-18
+
+- PR #5 adds a separate FM Home Actions screen and a navigation entry without removing the existing dashboard sections.
+- The action catalogue is read-only: `device.health`, `repo.status`, and `bridge.self_test`. Run controls remain disabled and the UI reports `NOT CONNECTED` until authenticated Android dispatch and verified result delivery exist.
+- Source review is recorded in the PR. Android CI has not been run for this branch; the repository's device workflow is manual and was not dispatched. No APK installation, release, token provisioning, or live task execution is claimed.
+- PR remains Draft and unmerged.
