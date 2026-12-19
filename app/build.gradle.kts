@@ -83,6 +83,9 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+    // PRoot is an executable ELF payload stored in jniLibs and must be extracted
+    // to nativeLibraryDir so Android can exec it on modern releases.
+    packaging { jniLibs { useLegacyPackaging = true } }
 }
 
 // Do not silently produce an unsigned "release" APK that cannot update an installed signed app.
