@@ -31,6 +31,7 @@ import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import com.fm.runnermanager.adapters.GitHubDeviceFlowClient
+import com.fm.runnermanager.security.GitHubTokenStore
 import java.util.concurrent.Executors
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -48,6 +49,8 @@ class MainActivity : Activity() {
     private val auditPreferences by lazy { getSharedPreferences("local_audit_metadata", MODE_PRIVATE) }
     private val historyPreferences by lazy { getSharedPreferences("local_activity_history", MODE_PRIVATE) }
     private val policyPreferences by lazy { getSharedPreferences("local_runner_policy", MODE_PRIVATE) }
+    private val githubTokenStore by lazy { GitHubTokenStore(this) }
+    private val githubTokenRefreshLock = Any()
     private val handler = Handler(Looper.getMainLooper())
     private var cpuLabel: TextView? = null
     private var ramLabel: TextView? = null
@@ -81,6 +84,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         renderDashboard()
+        restoreGitHubAccounts()
         refreshMetrics()
         handler.postDelayed(refreshTask, 3000L)
     }
@@ -369,6 +373,7 @@ class MainActivity : Activity() {
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Remove") { _, _ ->
                 githubTokensBySlot.remove(id)
+                githubTokenStore.clear(id)
                 githubReposBySlot.remove(id)
                 githubClientIds.remove(id)
                 githubLoginsBySlot.remove(id)
@@ -476,6 +481,11 @@ class MainActivity : Activity() {
                         runOnUiThread {
                             if (isFinishing || isDestroyed) return@runOnUiThread
                             githubTokensBySlot[slot] = token
+                            githubTokenStore.put(slot, GitHubTokenStore.Tokens(
+                                accessToken = token,
+                                refreshToken = result.refreshToken,
+                                expiresAtMillis = result.expiresInSeconds?.let { System.currentTimeMillis() + it * 1000L }
+                            ))
                             githubReposBySlot[slot] = repos
                             githubLoginsBySlot[slot] = identity.login
                             identity.email?.let { githubEmailsBySlot[slot] = it }
@@ -487,7 +497,7 @@ class MainActivity : Activity() {
                             }
                             recordActivity("github_account_connected_readonly", "SUCCESS", slot)
                             logAudit("github_account_connected_readonly")
-                            Toast.makeText(this, "Connected " + identity.login + "; loaded " + repos.size + " repositories. Token remains memory-only.", Toast.LENGTH_LONG).show()
+                            Toast.makeText(this, "Connected " + identity.login + "; loaded " + repos.size + " repositories. Encrypted session saved on this device.", Toast.LENGTH_LONG).show()
                         }
                         return@execute
                     }
@@ -515,9 +525,68 @@ class MainActivity : Activity() {
         }
     }
 
+    /** Restore encrypted per-account sessions and renew short-lived tokens before API use. */
+    private fun restoreGitHubAccounts() {
+        val clientId = BuildConfig.GITHUB_APP_CLIENT_ID.trim()
+        if (clientId.isBlank()) return
+        for (slot in accountIds()) {
+            val saved = githubTokenStore.get(slot) ?: continue
+            githubTokensBySlot[slot] = saved.accessToken
+            githubClientIds[slot] = clientId
+            githubExecutor.execute {
+                runCatching {
+                    val client = GitHubDeviceFlowClient(clientId)
+                    val token = obtainValidGitHubToken(slot, client) ?: error("Sign-in unavailable")
+                    val identity = client.identity(token)
+                    val repos = client.repositories(token)
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        githubTokensBySlot[slot] = token
+                        githubReposBySlot[slot] = repos
+                        githubLoginsBySlot[slot] = identity.login
+                        identity.email?.let { githubEmailsBySlot[slot] = it }
+                        githubAccountSpinner?.adapter = neonAdapter(accountLabels())
+                        githubAccountSpinner?.setSelection(accountIds().indexOf(selectedAccount).coerceAtLeast(0), false)
+                        if (selectedAccount == slot) {
+                            updateGitHubConnectionLabel()
+                            updateRepositorySpinner()
+                        }
+                    }
+                }.onFailure {
+                    runOnUiThread {
+                        if (selectedAccount == slot) {
+                            githubStatusLabel?.text = "GitHub connection: Sign-in needs attention"
+                        }
+                        recordActivity("github_session_restore_failed", "FAILED", slot)
+                    }
+                }
+            }
+        }
+    }
+
+    /** Refreshes early and serializes refresh-token rotation across account API calls. */
+    private fun obtainValidGitHubToken(slot: Int, client: GitHubDeviceFlowClient): String? {
+        synchronized(githubTokenRefreshLock) {
+            val saved = githubTokenStore.get(slot)
+            val current = saved?.accessToken ?: githubTokensBySlot[slot] ?: return null
+            val expiresAt = saved?.expiresAtMillis
+            if (expiresAt == null || System.currentTimeMillis() + 5 * 60 * 1000L < expiresAt) return current
+            val refresh = saved.refreshToken ?: return current
+            val renewed = client.refreshToken(refresh)
+            val access = renewed.accessToken ?: return current
+            githubTokenStore.put(slot, GitHubTokenStore.Tokens(
+                accessToken = access,
+                refreshToken = renewed.refreshToken ?: refresh,
+                expiresAtMillis = renewed.expiresInSeconds?.let { System.currentTimeMillis() + it * 1000L }
+            ))
+            githubTokensBySlot[slot] = access
+            return access
+        }
+    }
+
     private fun refreshGitHubMetadata() {
         val slot = selectedAccount
-        val token = githubTokensBySlot[slot]
+        val token = githubTokensBySlot[slot] ?: githubTokenStore.get(slot)?.accessToken
         if (token.isNullOrBlank()) {
             Toast.makeText(this, "Connect the selected account slot first.", Toast.LENGTH_SHORT).show()
             return
@@ -527,18 +596,20 @@ class MainActivity : Activity() {
         githubExecutor.execute {
             try {
                 val client = GitHubDeviceFlowClient(clientId)
-                val identity = client.identity(token)
-                val repos = client.repositories(token)
+                val activeToken = obtainValidGitHubToken(slot, client) ?: error("GitHub sign-in is missing; connect again.")
+                val identity = client.identity(activeToken)
+                val repos = client.repositories(activeToken)
                 val selectedPath = selectedRepositoryBySlot[slot]
                 val selectedRepo = repos.firstOrNull { it.owner + "/" + it.name == selectedPath }
-                val runs = if (selectedRepo == null) emptyList() else client.workflowRuns(token, selectedRepo.owner, selectedRepo.name)
+                val runs = if (selectedRepo == null) emptyList() else client.workflowRuns(activeToken, selectedRepo.owner, selectedRepo.name)
                 // Runner listing can require stronger repository permissions than workflow-run metadata.
                 // Keep successful workflow data usable if the runner endpoint is unavailable.
                 val runnerResult = if (selectedRepo == null) null
-                    else runCatching { client.runners(token, selectedRepo.owner, selectedRepo.name) }
+                    else runCatching { client.runners(activeToken, selectedRepo.owner, selectedRepo.name) }
                 val runners = runnerResult?.getOrNull().orEmpty()
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
+                    githubTokensBySlot[slot] = activeToken
                     githubReposBySlot[slot] = repos
                     githubLoginsBySlot[slot] = identity.login
                     identity.email?.let { githubEmailsBySlot[slot] = it }
