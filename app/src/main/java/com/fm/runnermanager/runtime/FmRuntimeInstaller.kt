@@ -23,6 +23,7 @@ class FmRuntimeInstaller(
 ) {
     data class Manifest(
         val version: String,
+        val versionCode: Long,
         val architecture: String,
         val sha256: String,
         val sizeBytes: Long,
@@ -58,8 +59,16 @@ class FmRuntimeInstaller(
         try {
             extractTarGzSafely(archive, staging, manifest.maxExtractedBytes)
             validatePayload(staging)
+            val installedMarker = File(runtimeHome, ".installed")
+            if (installedMarker.isFile) {
+                val currentCode = installedMarker.readLines().firstOrNull { it.startsWith("versionCode=") }
+                    ?.substringAfter("=")?.toLongOrNull()
+                if (currentCode != null) require(manifest.versionCode >= currentCode) {
+                    "Runtime downgrade rejected: installed versionCode is newer."
+                }
+            }
             File(staging, ".installed").writeText(
-                "version=" + manifest.version + "\narchitecture=" + manifest.architecture +
+                "version=" + manifest.version + "\nversionCode=" + manifest.versionCode + "\narchitecture=" + manifest.architecture +
                     "\nsha256=" + manifest.sha256.lowercase(Locale.ROOT) + "\n",
                 Charsets.UTF_8,
             )
@@ -100,17 +109,20 @@ class FmRuntimeInstaller(
             require(key.matches(Regex("[a-zA-Z][a-zA-Z0-9]*"))) { "Invalid manifest key." }
             require(values.put(key, value) == null) { "Duplicate runtime manifest key: " + key }
         }
-        val allowed = setOf("version", "architecture", "sha256", "sizeBytes", "maxExtractedBytes")
+        val allowed = setOf("version", "versionCode", "architecture", "sha256", "sizeBytes", "maxExtractedBytes")
         require(values.keys == allowed) { "Runtime manifest has missing or unknown fields." }
         val version = values.getValue("version")
         require(version.matches(Regex("[0-9A-Za-z][0-9A-Za-z._+-]{0,63}"))) { "Invalid runtime version." }
+        val versionCode = values.getValue("versionCode").toLongOrNull()
+            ?: error("Invalid runtime versionCode.")
+        require(versionCode > 0) { "Runtime versionCode must be positive." }
         val hash = values.getValue("sha256")
         require(hash.matches(Regex("[a-fA-F0-9]{64}"))) { "Invalid runtime SHA-256." }
         val size = values.getValue("sizeBytes").toLongOrNull() ?: error("Invalid runtime archive size.")
         val extracted = values.getValue("maxExtractedBytes").toLongOrNull()
             ?: error("Invalid maximum extracted size.")
         require(extracted in 1..(8L * 1024 * 1024 * 1024)) { "Maximum extracted size is outside allowed limit." }
-        return Manifest(version, values.getValue("architecture"), hash, size, extracted)
+        return Manifest(version, versionCode, values.getValue("architecture"), hash, size, extracted)
     }
 
     private fun verifyManifestSignature(bytes: ByteArray, signatureBase64: String) {
