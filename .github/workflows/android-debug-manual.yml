@@ -15,6 +15,7 @@ on:
       - feat/github-readonly-connection-v1
       - fix/promote-runner-manager-to-main-2026-10-15
       - feat/github-login-no-client-id-prompt
+      - feat/fm-runtime-terminal-bridge
 
 permissions:
   contents: read
