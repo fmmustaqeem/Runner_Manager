@@ -39,6 +39,10 @@ class FmRuntimeManager(
                 val installer = FmRuntimeInstaller(runtimeDir, publicKeyPem)
                 val manifest = installer.verifyManifest(manifestBytes, signature)
                 onProgress("Manifest verified · Ubuntu ARM64 · " + manifest.version)
+                val requiredSpace = manifest.sizeBytes + manifest.maxExtractedBytes + 256L * 1024 * 1024
+                check(filesDir.usableSpace >= requiredSpace) {
+                    "Not enough free storage for the archive, expanded Ubuntu rootfs, and safety reserve."
+                }
                 val downloadDir = File(filesDir, "fm-runtime-download")
                 check(downloadDir.isDirectory || downloadDir.mkdirs()) {
                     "Cannot create private runtime download directory."
