@@ -48,6 +48,9 @@ class FmRuntimeInstaller(
 
         val parent = runtimeHome.absoluteFile.parentFile ?: error("Runtime directory must have a parent.")
         check(parent.isDirectory || parent.mkdirs()) { "Cannot create runtime parent directory." }
+        check(parent.usableSpace >= manifest.maxExtractedBytes + 64L * 1024 * 1024) {
+            "Not enough free storage to safely extract the runtime bundle."
+        }
         val staging = File(parent, ".fm-runtime-staging")
         val backup = File(parent, ".fm-runtime-backup")
         staging.deleteRecursively()
@@ -68,7 +71,9 @@ class FmRuntimeInstaller(
                 movedOldRuntime = true
             }
             if (!staging.renameTo(runtimeHome)) {
-                if (movedOldRuntime) backup.renameTo(runtimeHome)
+                if (movedOldRuntime) {
+                    check(backup.renameTo(runtimeHome)) { "Activation failed and the previous runtime could not be restored." }
+                }
                 error("Cannot activate verified runtime bundle.")
             }
             return InstallResult(manifest.version, runtimeHome, backup.takeIf { it.exists() })
@@ -134,6 +139,7 @@ class FmRuntimeInstaller(
     private fun extractTarGzSafely(archive: File, destination: File, maxBytes: Long) {
         val root = destination.canonicalPath + File.separator
         var extractedBytes = 0L
+        val seenPaths = mutableSetOf<String>()
         TarArchiveInputStream(GzipCompressorInputStream(FileInputStream(archive).buffered())).use { tar ->
             while (true) {
                 val entry = tar.nextTarEntry ?: break
@@ -144,6 +150,7 @@ class FmRuntimeInstaller(
                 }
                 val output = File(destination, name).canonicalFile
                 require(output.path.startsWith(root)) { "Runtime archive contains a path traversal entry." }
+                require(seenPaths.add(output.path)) { "Runtime archive contains a duplicate path." }
                 when {
                     entry.isDirectory -> check(output.isDirectory || output.mkdirs()) {
                         "Cannot create runtime directory."
