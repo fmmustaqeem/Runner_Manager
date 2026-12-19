@@ -294,3 +294,12 @@ FM Runner Manager remains a separate Android runner-manager project. FM Home is 
 - Code commit: `bb5c8324eeb668b9ac297f4a69d2f7cd46334c42`.
 - **Verification pending:** build and physical-device testing are still required.
 - Private repository visibility still depends on the GitHub App's configured repository permissions and the signed-in account's access; the client requests the authenticated user's repositories and does not intentionally filter out private repositories.
+
+
+## Public and private repository discovery hardening — 19 December 2026
+
+- Updated the read-only repository request to explicitly ask for `visibility=all` and the `owner,collaborator,organization_member` affiliations.
+- Increased the bounded repository pagination default from 5 pages (up to 500 entries) to 10 pages (up to 1,000 entries).
+- The API still returns only repositories visible to the authenticated GitHub token. This client-side change cannot grant access to a private repository that the account or GitHub App authorization cannot see.
+- **Verification pending:** Android build, API response inspection on the user's account, and physical-device confirmation are still required. Do not mark private-repository access fixed until a known private repository appears in the app.
+- Read-only scope remains unchanged; no write endpoints, runner registration, or job execution were added.
