@@ -70,7 +70,6 @@ class MainActivity : Activity() {
     private val githubReposBySlot = mutableMapOf<Int, List<GitHubDeviceFlowClient.Repository>>()
     private val githubClientIds = mutableMapOf<Int, String>()
     private val githubLoginsBySlot = mutableMapOf<Int, String>()
-    private val githubEmailsBySlot = mutableMapOf<Int, String>()
     private val selectedRepositoryBySlot = mutableMapOf<Int, String>()
     private var githubStatusLabel: TextView? = null
 
@@ -376,7 +375,6 @@ class MainActivity : Activity() {
                 githubReposBySlot.remove(id)
                 githubClientIds.remove(id)
                 githubLoginsBySlot.remove(id)
-                githubEmailsBySlot.remove(id)
                 selectedRepositoryBySlot.remove(id)
                 preferences.edit().remove(aliasKey(id)).apply()
                 val remaining = ids.filterNot { it == id }
@@ -488,7 +486,6 @@ class MainActivity : Activity() {
                             ))
                             githubReposBySlot[slot] = repos
                             githubLoginsBySlot[slot] = identity.login
-                            identity.email?.let { githubEmailsBySlot[slot] = it }
                             githubAccountSpinner?.adapter = neonAdapter(accountLabels())
                             githubAccountSpinner?.setSelection(accountIds().indexOf(selectedAccount).coerceAtLeast(0), false)
                             if (selectedAccount == slot) {
@@ -544,7 +541,6 @@ class MainActivity : Activity() {
                         githubTokensBySlot[slot] = token
                         githubReposBySlot[slot] = repos
                         githubLoginsBySlot[slot] = identity.login
-                        identity.email?.let { githubEmailsBySlot[slot] = it }
                         githubAccountSpinner?.adapter = neonAdapter(accountLabels())
                         githubAccountSpinner?.setSelection(accountIds().indexOf(selectedAccount).coerceAtLeast(0), false)
                         if (selectedAccount == slot) {
@@ -612,7 +608,6 @@ class MainActivity : Activity() {
                     githubTokensBySlot[slot] = activeToken
                     githubReposBySlot[slot] = repos
                     githubLoginsBySlot[slot] = identity.login
-                    identity.email?.let { githubEmailsBySlot[slot] = it }
                     githubAccountSpinner?.adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, accountLabels())
                     githubAccountSpinner?.setSelection(accountIds().indexOf(selectedAccount).coerceAtLeast(0), false)
                     if (selectedAccount == slot) {
