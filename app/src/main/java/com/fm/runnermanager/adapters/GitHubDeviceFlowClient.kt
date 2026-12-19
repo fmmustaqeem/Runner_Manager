@@ -23,7 +23,7 @@ import java.nio.charset.StandardCharsets
 internal object GitHubInputValidation {
     fun requireClientId(value: String) {
         require(value.isNotBlank()) { "GitHub App Client ID is required" }
-        require(!value.contains("\\n") && !value.contains("\\r")) { "Invalid Client ID" }
+        require(!value.contains("\n") && !value.contains("\r")) { "Invalid Client ID" }
     }
 
     fun requireRepositoryPathPart(value: String) {
