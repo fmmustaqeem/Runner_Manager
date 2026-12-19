@@ -39,7 +39,7 @@ class GitHubDeviceFlowClient(
         val intervalSeconds: Long? = null
     )
 
-    data class Identity(val login: String, val name: String?)
+    data class Identity(val login: String, val name: String?, val email: String? = null)
     data class Repository(
         val owner: String,
         val name: String,
@@ -108,7 +108,11 @@ class GitHubDeviceFlowClient(
 
     fun identity(accessToken: String): Identity {
         val json = getJson("https://api.github.com/user", accessToken)
-        return Identity(json.getString("login"), json.optString("name").takeIf { it.isNotBlank() })
+        return Identity(
+            login = json.getString("login"),
+            name = json.optString("name").takeIf { it.isNotBlank() },
+            email = json.optString("email").takeIf { it.isNotBlank() }
+        )
     }
 
     /** Lists repositories visible to the authorized identity; paginated to a bounded maximum. */
