@@ -48,6 +48,8 @@ The user has explicitly approved PRoot inclusion with its applicable GPL obligat
 6. **Build integration — PENDING:** configure public key and HTTPS release URLs, build the app, and publish corresponding source and notices with the runtime.
 7. **Device verification — PENDING:** test cold install, reboot, app switch, screen off/on, low storage, interrupted download, update/rollback, terminal commands, and process cleanup on the ZTE device.
 
+The inspected Termux `libtalloc` build recipe creates and installs `libtalloc.a` (static archive). The final PRoot build must explicitly choose static linkage with appropriate LGPL relinking materials or independently produce and verify a replaceable shared library; the current source review does not authorize either packaging choice yet.
+
 ## Code-review corrections — 19 December 2026
 
 - Runtime extraction now enforces the signed maximum across the entire archive, not just each individual file; manifest and detached-signature response sizes are also bounded.
