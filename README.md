@@ -303,3 +303,14 @@ FM Runner Manager remains a separate Android runner-manager project. FM Home is 
 - The API still returns only repositories visible to the authenticated GitHub token. This client-side change cannot grant access to a private repository that the account or GitHub App authorization cannot see.
 - **Verification pending:** Android build, API response inspection on the user's account, and physical-device confirmation are still required. Do not mark private-repository access fixed until a known private repository appears in the app.
 - Read-only scope remains unchanged; no write endpoints, runner registration, or job execution were added.
+
+## DroidRunner-style GitHub App repository discovery — 19 December 2026
+
+- Audited the GitHub account/repository flow in both `fmmustaqeem/DroidRunner` and this repository.
+- Root cause identified: FM previously called `GET /user/repos`; DroidRunner instead enumerates `GET /user/installations` and then reads `GET /user/installations/{installation_id}/repositories` for each installation.
+- FM's repository discovery now follows the installation-scoped API sequence. This is intended to show the repositories actually granted to the FM GitHub App, including private repositories selected in that installation.
+- Results are deduplicated by `owner/name`; installation and repository pagination are bounded to 10 pages of 100 items each.
+- Existing per-account encrypted access/refresh token storage and account identity verification remain in place. Repository discovery still runs with the selected account's token.
+- This change is read-only. It does not add repository writes, workflow dispatch, runner registration, or Start/Stop controls.
+- Verification pending: Android CI build, then on-device re-login/refresh and confirmation that a private repository selected in the FM Ecosystem Reader installation appears.
+- Important: DroidRunner's source repository carries GPL-2.0. This FM change reproduces the installation-based API behavior independently; no DroidRunner source file was copied. Any future direct code reuse must preserve applicable licence and attribution requirements.
