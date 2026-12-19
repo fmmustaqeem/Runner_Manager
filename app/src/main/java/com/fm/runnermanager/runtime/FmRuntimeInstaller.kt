@@ -1,20 +1,20 @@
 package com.fm.runnermanager.runtime
 
-import java.io.BufferedInputStream
+import android.system.Os
+import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
+import org.apache.commons.compress.compressors.gzip.GzipCompressorInputStream
 import java.io.File
 import java.io.FileInputStream
-import java.io.FileOutputStream
 import java.security.KeyFactory
 import java.security.MessageDigest
 import java.security.Signature
 import java.security.spec.X509EncodedKeySpec
 import java.util.Base64
 import java.util.Locale
-import java.util.zip.ZipInputStream
 
 /**
- * Verifies and atomically activates a signed, data-only Ubuntu ARM64 ZIP bundle.
- * ECDSA/SHA-256 signature covers the exact UTF-8 manifest bytes.
+ * Verifies and activates a signed Ubuntu ARM64 tar.gz bundle.
+ * The detached ECDSA/SHA-256 signature covers the exact UTF-8 manifest bytes.
  */
 class FmRuntimeInstaller(
     private val runtimeHome: File,
@@ -54,7 +54,7 @@ class FmRuntimeInstaller(
         check(staging.mkdirs()) { "Cannot create runtime staging directory." }
 
         try {
-            extractZipSafely(archive, staging, manifest.maxExtractedBytes)
+            extractTarGzSafely(archive, staging, manifest.maxExtractedBytes)
             validatePayload(staging)
             File(staging, ".installed").writeText(
                 "version=" + manifest.version + "\narchitecture=" + manifest.architecture +
@@ -108,8 +108,8 @@ class FmRuntimeInstaller(
             .replace("-----BEGIN PUBLIC KEY-----", "")
             .replace("-----END PUBLIC KEY-----", "")
             .filterNot { it.isWhitespace() }
-        val keyBytes = Base64.getDecoder().decode(pemBody)
-        val publicKey = KeyFactory.getInstance("EC").generatePublic(X509EncodedKeySpec(keyBytes))
+        val publicKey = KeyFactory.getInstance("EC")
+            .generatePublic(X509EncodedKeySpec(Base64.getDecoder().decode(pemBody)))
         val verifier = Signature.getInstance("SHA256withECDSA")
         verifier.initVerify(publicKey)
         verifier.update(bytes)
@@ -131,41 +131,51 @@ class FmRuntimeInstaller(
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
-    private fun extractZipSafely(archive: File, destination: File, maxBytes: Long) {
-        val root = destination.canonicalFile
+    private fun extractTarGzSafely(archive: File, destination: File, maxBytes: Long) {
+        val root = destination.canonicalPath + File.separator
         var extractedBytes = 0L
-        ZipInputStream(BufferedInputStream(FileInputStream(archive))).use { zip ->
+        TarArchiveInputStream(GzipCompressorInputStream(FileInputStream(archive).buffered())).use { tar ->
             while (true) {
-                val entry = zip.nextEntry ?: break
+                val entry = tar.nextTarEntry ?: break
                 val name = entry.name
                 require(name.isNotBlank() && !name.startsWith("/") && !name.startsWith("\\") &&
                     !name.contains('\u0000') && !Regex("^[A-Za-z]:").containsMatchIn(name)) {
                     "Unsafe path in runtime archive."
                 }
                 val output = File(destination, name).canonicalFile
-                require(output.path.startsWith(root.path + File.separator) || output == root) {
-                    "Runtime archive contains a path traversal entry."
-                }
-                if (entry.isDirectory) {
-                    check(output.isDirectory || output.mkdirs()) { "Cannot create runtime directory." }
-                } else {
-                    check(output.parentFile?.isDirectory == true || output.parentFile?.mkdirs() == true) {
-                        "Cannot create runtime file parent."
+                require(output.path.startsWith(root)) { "Runtime archive contains a path traversal entry." }
+                when {
+                    entry.isDirectory -> check(output.isDirectory || output.mkdirs()) {
+                        "Cannot create runtime directory."
                     }
-                    FileOutputStream(output).buffered().use { sink ->
-                        val buffer = ByteArray(32 * 1024)
-                        while (true) {
-                            val count = zip.read(buffer)
-                            if (count < 0) break
-                            extractedBytes += count
+                    entry.isSymbolicLink -> {
+                        val link = entry.linkName
+                        require(link.isNotBlank() && !link.contains('\u0000')) { "Invalid runtime symlink." }
+                        val resolved = if (link.startsWith("/")) {
+                            File(destination, link.removePrefix("/")).canonicalFile
+                        } else {
+                            File(output.parentFile, link).canonicalFile
+                        }
+                        require(resolved.path.startsWith(root)) { "Runtime symlink escapes its rootfs." }
+                        check(output.parentFile?.isDirectory == true || output.parentFile?.mkdirs() == true) {
+                            "Cannot create symlink parent."
+                        }
+                        require(!output.exists()) { "Duplicate runtime archive path." }
+                        Os.symlink(link, output.path)
+                    }
+                    entry.isFile -> {
+                        check(output.parentFile?.isDirectory == true || output.parentFile?.mkdirs() == true) {
+                            "Cannot create runtime file parent."
+                        }
+                        FileOutputStreamCompat.write(tar, output, entry.mode, maxBytes) { bytes ->
+                            extractedBytes += bytes
                             require(extractedBytes <= maxBytes) {
                                 "Runtime archive expands beyond its signed size limit."
                             }
-                            sink.write(buffer, 0, count)
                         }
                     }
+                    else -> error("Unsupported special file in runtime archive: " + name)
                 }
-                zip.closeEntry()
             }
         }
     }
@@ -175,5 +185,28 @@ class FmRuntimeInstaller(
         require(File(rootfs, "usr/bin/env").isFile) { "Runtime bundle is missing rootfs/usr/bin/env." }
         require(File(rootfs, "bin/bash").exists()) { "Runtime bundle is missing rootfs/bin/bash." }
         require(File(staging, "home/runner").isDirectory) { "Runtime bundle is missing home/runner." }
+    }
+
+    private object FileOutputStreamCompat {
+        fun write(
+            input: TarArchiveInputStream,
+            output: File,
+            mode: Int,
+            maxBytes: Long,
+            onBytes: (Long) -> Unit,
+        ) {
+            var written = 0L
+            output.outputStream().buffered().use { sink ->
+                val buffer = ByteArray(32 * 1024)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    written += count
+                    require(written <= maxBytes) { "Runtime file exceeds extraction limit." }
+                    sink.write(buffer, 0, count)
+                }
+            }
+            if (mode and 0b001001001 != 0) output.setExecutable(true, false)
+        }
     }
 }
