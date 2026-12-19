@@ -19,6 +19,7 @@ class FmRuntimeInstallerTest {
             .joinToString("") { "%02x".format(it) }
         val manifest = listOf(
             "version=0.0.1-test",
+            "versionCode=1",
             "architecture=aarch64",
             "sha256=" + hash,
             "sizeBytes=" + archive.length(),
