@@ -67,6 +67,7 @@ class MainActivity : Activity() {
     private val githubReposBySlot = mutableMapOf<Int, List<GitHubDeviceFlowClient.Repository>>()
     private val githubClientIds = mutableMapOf<Int, String>()
     private val githubLoginsBySlot = mutableMapOf<Int, String>()
+    private val githubEmailsBySlot = mutableMapOf<Int, String>()
     private val selectedRepositoryBySlot = mutableMapOf<Int, String>()
     private var githubStatusLabel: TextView? = null
 
@@ -340,7 +341,8 @@ class MainActivity : Activity() {
     private fun accountLabels(): List<String> = accountIds().map { id ->
         val alias = preferences.getString(aliasKey(id), defaultAlias(id)) ?: defaultAlias(id)
         val login = githubLoginsBySlot[id]
-        "Account " + id + " • " + (login ?: alias) + if (githubTokensBySlot.containsKey(id)) " • connected" else ""
+        val email = githubEmailsBySlot[id]
+        "Account " + id + " • " + (email ?: login ?: alias) + if (githubTokensBySlot.containsKey(id)) " • connected" else ""
     }
 
     private fun addAccount() {
@@ -370,6 +372,7 @@ class MainActivity : Activity() {
                 githubReposBySlot.remove(id)
                 githubClientIds.remove(id)
                 githubLoginsBySlot.remove(id)
+                githubEmailsBySlot.remove(id)
                 selectedRepositoryBySlot.remove(id)
                 preferences.edit().remove(aliasKey(id)).apply()
                 val remaining = ids.filterNot { it == id }
@@ -399,8 +402,9 @@ class MainActivity : Activity() {
 
     private fun updateGitHubConnectionLabel() {
         val login = githubLoginsBySlot[selectedAccount]
+        val email = githubEmailsBySlot[selectedAccount]
         githubStatusLabel?.text = if (githubTokensBySlot.containsKey(selectedAccount) && login != null)
-            "GitHub connection: " + login + " • read-only"
+            "GitHub connection: " + login + (email?.let { " • " + it } ?: "") + " • read-only"
         else "GitHub connection: Not connected"
     }
 
@@ -474,10 +478,12 @@ class MainActivity : Activity() {
                             githubTokensBySlot[slot] = token
                             githubReposBySlot[slot] = repos
                             githubLoginsBySlot[slot] = identity.login
+                    identity.email?.let { githubEmailsBySlot[slot] = it }
+                            identity.email?.let { githubEmailsBySlot[slot] = it }
                             githubAccountSpinner?.adapter = neonAdapter(accountLabels())
                             githubAccountSpinner?.setSelection(accountIds().indexOf(selectedAccount).coerceAtLeast(0), false)
                             if (selectedAccount == slot) {
-                                githubStatusLabel?.text = "GitHub connection: " + identity.login + " • read-only"
+                                githubStatusLabel?.text = "GitHub connection: " + identity.login + (identity.email?.let { " • " + it } ?: "") + " • read-only"
                                 updateRepositorySpinner()
                             }
                             recordActivity("github_account_connected_readonly", "SUCCESS", slot)
