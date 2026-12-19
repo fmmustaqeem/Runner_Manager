@@ -28,7 +28,8 @@ class FmRuntimeDownloader(
             "Not enough free storage for runtime download and extraction reserve."
         }
 
-        val partial = File(destination.parentFile, destination.name + ".part")
+        val finalDestination = File(parent, destination.name)
+        val partial = File(parent, destination.name + ".part")
         var offset = if (partial.isFile) partial.length() else 0L
         require(offset <= expectedBytes) { "Partial runtime download is larger than expected." }
         var current = initial
@@ -55,11 +56,11 @@ class FmRuntimeDownloader(
                     current = redirected
                     continue
                 }
-                if (status == HttpURLConnection.HTTP_REQUESTED_RANGE_NOT_SATISFIABLE &&
+                if (status == 416 &&
                     partial.isFile && partial.length() == expectedBytes
                 ) {
-                    check(partial.renameTo(destination)) { "Cannot finalize resumed runtime archive." }
-                    return destination
+                    check(partial.renameTo(finalDestination)) { "Cannot finalize resumed runtime archive." }
+                    return finalDestination
                 }
                 check(status == HttpURLConnection.HTTP_OK || status == HttpURLConnection.HTTP_PARTIAL) {
                     "Runtime download failed with HTTP " + status + "."
@@ -92,7 +93,7 @@ class FmRuntimeDownloader(
                 require(partial.length() == expectedBytes) {
                     "Runtime download is incomplete; partial data has been retained for resume."
                 }
-                if (destination.exists()) destination.delete()
+                if (finalDestination.exists()) finalDestination.delete()
                 check(partial.renameTo(destination)) { "Cannot finalize runtime archive." }
                 return destination
             } finally {
