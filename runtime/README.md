@@ -40,11 +40,12 @@ The helper writes `.manifest` and `.manifest.sig.b64` beside the archive and pri
 
 ## Current state
 
-- Signed manifest verification: implemented.
+- Signed manifest verification: implemented with ECDSA P-256 / SHA-256.
 - SHA-256 and compressed-size verification: implemented.
-- HTTPS resumable download with free-space preflight: implemented.
-- Safe tar.gz extraction with executable-bit and symlink handling: implemented; needs Android/device tests.
-- Staging, validation, previous-runtime backup and activation rollback: implemented.
+- HTTPS resumable download with redirect downgrade protection and free-space preflight: implemented.
+- Safe tar.gz extraction with executable-bit and in-root symlink handling: implemented; needs Android/device tests.
+- Staging, payload validation, previous-runtime backup and activation rollback: implemented.
+- Runtime manager and dashboard Install/Update control: wired; requires configured release URLs and public key.
 - Ubuntu rootfs archive: **not yet built or published**.
 - Android ARM64 PRoot binaries in `app/src/main/jniLibs/arm64-v8a`: **not yet built or packaged**.
 - Public signing key: **not yet configured**.
