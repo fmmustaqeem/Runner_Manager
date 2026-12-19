@@ -49,7 +49,8 @@ DroidRunner's repository is GPL-2.0. Runtime/terminal code reuse must retain cop
 ## Current verification status
 
 - DroidRunner source audit: complete for runtime installer, activation, download, safe tar extraction, terminal screen, and runner service boundaries.
-- FM implementation: not yet integrated. This branch currently contains the architecture/porting plan only.
-- No Ubuntu rootfs, PRoot binary, runtime manifest, terminal session service, or FM Bridge has been added yet.
+- FM implementation: architecture plan and a process-scoped, line-oriented terminal bridge foundation are committed. The bridge validates expected runtime files, prepares persistent app-private PRoot scratch/workspace directories, launches a separate Bash process, and supports attach/send/stop without tying shell ownership to an Activity.
+- Runtime installation is not integrated: no Ubuntu rootfs, PRoot binary, signed runtime manifest, resumable installer, or rollback manager has been added yet. The dashboard has not been wired to the bridge.
+- The bridge is not usable until the runtime and native PRoot payload are supplied. It is not a PTY and does not survive Android killing the entire app process.
 - No APK has been built or tested for this feature.
 - Existing PR #10 remains Draft and unmerged; this work is isolated on feat/fm-runtime-terminal-bridge.
