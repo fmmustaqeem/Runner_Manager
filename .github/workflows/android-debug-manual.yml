@@ -5,6 +5,7 @@ on:
   pull_request:
     branches:
       - main
+      - feat/github-login-no-client-id-prompt
     types: [opened, synchronize, reopened]
   push:
     branches:
