@@ -33,6 +33,7 @@ import android.widget.Toast
 import com.fm.runnermanager.adapters.GitHubDeviceFlowClient
 import com.fm.runnermanager.security.GitHubTokenStore
 import com.fm.runnermanager.runtime.FmTerminalBridge
+import com.fm.runnermanager.runtime.FmRuntimeManager
 import java.util.concurrent.Executors
 import java.io.File
 import java.text.SimpleDateFormat
@@ -74,6 +75,7 @@ class MainActivity : Activity() {
     private val githubLoginsBySlot = mutableMapOf<Int, String>()
     private val selectedRepositoryBySlot = mutableMapOf<Int, String>()
     private var githubStatusLabel: TextView? = null
+    private var runtimeManager: FmRuntimeManager? = null
 
     private val refreshTask = object : Runnable {
         override fun run() {
@@ -94,6 +96,8 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         handler.removeCallbacks(refreshTask)
         githubExecutor.shutdownNow()
+        runtimeManager?.shutdown()
+        runtimeManager = null
         githubTokensBySlot.clear()
         super.onDestroy()
     }
@@ -219,7 +223,11 @@ class MainActivity : Activity() {
             text = "Open FM Terminal"
             setOnClickListener { showFmTerminal() }
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(4) })
-        root.addView(runtimeActions, marginParams(bottom = 12))
+        root.addView(runtimeActions, marginParams(bottom = 6))
+        root.addView(Button(this).apply {
+            text = "Install / Update Ubuntu Runtime"
+            setOnClickListener { installFmRuntime() }
+        }, marginParams(bottom = 12))
 
         section(root, "Runner & job activity")
         val runnerPanel = LinearLayout(this).apply {
@@ -1050,6 +1058,51 @@ class MainActivity : Activity() {
         val old = auditPreferences.getString("entries", "") ?: ""
         val next = (listOf(stamp + " | " + action) + old.lines().filter { it.isNotBlank() }).take(100)
         auditPreferences.edit().putString("entries", next.joinToString("\n")).apply()
+    }
+
+    private fun installFmRuntime() {
+        val status = TextView(this).apply {
+            text = "Preparing secure runtime installation…"
+            textSize = 13f
+            setTextColor(0xFF172033.toInt())
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("FM Ubuntu Runtime")
+            .setView(status)
+            .setNegativeButton("Close", null)
+            .create()
+        val manager = FmRuntimeManager(
+            filesDir = filesDir,
+            runtimeDir = File(filesDir, "fm-runtime"),
+            publicKeyPem = BuildConfig.FM_RUNTIME_SIGNING_PUBLIC_KEY,
+            manifestUrl = BuildConfig.FM_RUNTIME_MANIFEST_URL,
+            signatureUrl = BuildConfig.FM_RUNTIME_SIGNATURE_URL,
+            archiveUrl = BuildConfig.FM_RUNTIME_ARCHIVE_URL,
+        )
+        runtimeManager?.shutdown()
+        runtimeManager = manager
+        dialog.setOnDismissListener {
+            manager.shutdown()
+            if (runtimeManager === manager) runtimeManager = null
+        }
+        dialog.show()
+        manager.installOrUpdate(
+            onProgress = { message ->
+                handler.post { if (dialog.isShowing && !isDestroyed) status.text = message }
+            },
+            onComplete = { result ->
+                handler.post {
+                    if (dialog.isShowing && !isDestroyed) {
+                        status.text = result.fold(
+                            onSuccess = { "Installed Ubuntu runtime " + it.version + ".\nPrevious version: " +
+                                (if (it.backupDirectory != null) "kept for rollback" else "none") },
+                            onFailure = { "Runtime installation failed:\n" + (it.message ?: "Unknown error") },
+                        )
+                    }
+                }
+            },
+        )
     }
 
     private fun showFmRuntimeStatus() {
