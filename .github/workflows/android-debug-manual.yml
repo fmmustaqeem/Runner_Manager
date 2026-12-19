@@ -167,7 +167,11 @@ jobs:
         run: |
           set -euo pipefail
           sdk_aapt2="$ANDROID_HOME/build-tools/35.0.1/aapt2"
-          gradle --no-daemon "-PgithubAppClientId=${GITHUB_APP_CLIENT_ID:-}" "-Pandroid.aapt2FromMavenOverride=$sdk_aapt2" assembleDebug testDebugUnitTest
+          if [[ -z "${GITHUB_APP_CLIENT_ID:-}" ]]; then
+            echo "::error::Repository Actions variable GITHUB_APP_CLIENT_ID is missing. Configure the public FM-Runner GitHub App Client ID before building the APK."
+            exit 1
+          fi
+          gradle --no-daemon "-PgithubAppClientId=$GITHUB_APP_CLIENT_ID" "-Pandroid.aapt2FromMavenOverride=$sdk_aapt2" assembleDebug testDebugUnitTest
 
       - name: Upload debug APK (7-day retention)
         uses: actions/upload-artifact@v4
