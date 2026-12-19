@@ -320,8 +320,10 @@ FM Runner Manager remains a separate Android runner-manager project. FM Home is 
 - Created isolated branch `feat/fm-runtime-terminal-bridge` from the current GitHub read-only feature branch.
 - Audited DroidRunner's runtime installer, signed manifest verification, resumable download, safe tar extraction, rollback activation, ARM64 PRoot build, terminal session, and runner-service separation.
 - Added `docs/RUNTIME-TERMINAL-BRIDGE-PLAN.md` defining the FM Ubuntu ARM64 runtime, persistent terminal session, and app-private FM Bridge architecture.
-- **Foundation stage:** added a process-scoped, line-oriented FM Terminal Bridge at `app/src/main/java/com/fm/runnermanager/runtime/FmTerminalBridge.kt`; it defines runtime path checks, persistent app-private scratch/workspace, and attach/send/stop for a separate Bash process. It is not yet wired into the dashboard and cannot run until PRoot and the Ubuntu rootfs are installed.
-- Runtime installation is not integrated yet: no PRoot binary, Ubuntu rootfs, signed runtime manifest, resumable installer, or rollback manager has been added. The bridge is not a PTY and will not survive Android killing the entire app process. No APK has been built or device-tested for this feature.
+- **Runtime source added:** signed ECDSA manifest verification, SHA-256 archive checks, HTTPS resumable downloads, storage preflight, safe Ubuntu tar.gz extraction, staged activation/rollback, and a runtime manager are implemented. Dashboard now has Runtime Status and Install/Update controls.
+- **Terminal UI wired:** FM Terminal opens an in-app line-mode Bash session through `FmTerminalBridge`, with attach/send/stop. It is not a full PTY and does not survive Android killing the entire app process.
+- **Still missing before it can run:** published Ubuntu ARM64 rootfs, Android ARM64 PRoot/loader native binaries, configured public signing key and HTTPS release URLs, and foreground-service lifecycle support.
+- No APK has yet been verified for this feature.
 - Runtime and terminal source reuse must comply with DroidRunner's GPL-2.0 licence and retain required third-party notices/source.
 - GitHub repository access remains read-only. Runtime/terminal local shell functionality is a separate workstream; no runner registration or workflow dispatch is enabled.
 - PR #10 remains Draft and unmerged; runtime/terminal work is isolated on this branch.
