@@ -4,7 +4,7 @@ plugins {
 }
 
 val configuredGitHubClientId = providers.gradleProperty("githubAppClientId")
-    .orElse(providers.environmentVariable("GITHUB_APP_CLIENT_ID"))
+    .orElse(providers.environmentVariable("FM_GITHUB_APP_CLIENT_ID"))
     .getOrElse("")
 
 // Release credentials are supplied only by the build environment. Never commit a keystore.
