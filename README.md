@@ -260,3 +260,10 @@ FM Runner Manager remains a separate Android runner-manager project. FM Home is 
 - Verified in job logs: `:app:testDebugUnitTest` executed (not `NO-SOURCE`) and Gradle reported `BUILD SUCCESSFUL`.
 - Debug artifact is not a release APK: `fm-runner-manager-debug-apk`, artifact ID `17312796545`, SHA-256 `75b17db9b3d4e019ace9d89bf57c1dacc8c59191a17ab4d03f1adb2b60104315`, expires 26 December 2026.
 - **Signed release still pending:** the signed workflow is configured to output `app-release.apk` and verify package/version/signature plus `FM_EXPECTED_CERT_SHA256`. No new signed artifact is claimed by this entry.
+
+## UI contrast correction — 19 December 2026
+
+- Fixed the Power & Job Policy dropdowns (Minimum battery, Maximum thermal policy, and Minimum free storage) to use the shared high-contrast neon adapter.
+- The selected value and dropdown rows now use the app's readable cyan-on-navy styling instead of Android's default dark text that was difficult to read in Dark Mode.
+- Code commit: `08ff7347ba5f5c48c08cef97986d99367ab39eb5`.
+- Status: code change committed to the GitHub Device Flow draft branch; Android build and physical-device visual verification are still pending.
