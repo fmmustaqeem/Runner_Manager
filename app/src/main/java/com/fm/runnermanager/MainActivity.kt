@@ -208,7 +208,7 @@ class MainActivity : Activity() {
         }, marginParams(bottom = 12))
 
         section(root, "FM Runtime & Terminal")
-        root.addView(text("Ubuntu ARM64 runtime and the built-in FM shell. Runtime installation is not yet available in this build; the terminal will remain safely unavailable until its verified rootfs and PRoot binaries are installed.", 13f, muted, false)
+        root.addView(text("Ubuntu ARM64 runtime and the built-in FM shell. The signed runtime installer and terminal screen are in development; a verified Ubuntu rootfs and packaged PRoot binaries are still required before shell execution can start.", 13f, muted, false)
             .apply { setPadding(0, 0, 0, dp(8)) })
         val runtimeActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         runtimeActions.addView(Button(this).apply {
