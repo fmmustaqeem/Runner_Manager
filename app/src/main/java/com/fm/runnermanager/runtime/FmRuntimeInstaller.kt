@@ -1,0 +1,179 @@
+package com.fm.runnermanager.runtime
+
+import java.io.BufferedInputStream
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.security.KeyFactory
+import java.security.MessageDigest
+import java.security.Signature
+import java.security.spec.X509EncodedKeySpec
+import java.util.Base64
+import java.util.Locale
+import java.util.zip.ZipInputStream
+
+/**
+ * Verifies and atomically activates a signed, data-only Ubuntu ARM64 ZIP bundle.
+ * ECDSA/SHA-256 signature covers the exact UTF-8 manifest bytes.
+ */
+class FmRuntimeInstaller(
+    private val runtimeHome: File,
+    private val publicKeyPem: String,
+    private val maxArchiveBytes: Long = 2L * 1024 * 1024 * 1024,
+) {
+    data class Manifest(
+        val version: String,
+        val architecture: String,
+        val sha256: String,
+        val sizeBytes: Long,
+        val maxExtractedBytes: Long,
+    )
+
+    data class InstallResult(
+        val version: String,
+        val activeDirectory: File,
+        val backupDirectory: File?,
+    )
+
+    fun install(archive: File, manifestBytes: ByteArray, signatureBase64: String): InstallResult {
+        require(archive.isFile && archive.canRead()) { "Runtime archive is missing or unreadable." }
+        val manifest = parseManifest(manifestBytes.toString(Charsets.UTF_8))
+        require(manifest.architecture == "aarch64") { "Only Ubuntu ARM64 runtime bundles are supported." }
+        require(manifest.sizeBytes in 1..maxArchiveBytes) { "Runtime archive size is outside the allowed limit." }
+        require(archive.length() == manifest.sizeBytes) { "Runtime archive size does not match its signed manifest." }
+        verifyManifestSignature(manifestBytes, signatureBase64)
+        require(sha256(archive).equals(manifest.sha256, ignoreCase = true)) {
+            "Runtime archive SHA-256 does not match its signed manifest."
+        }
+
+        val parent = runtimeHome.absoluteFile.parentFile ?: error("Runtime directory must have a parent.")
+        check(parent.isDirectory || parent.mkdirs()) { "Cannot create runtime parent directory." }
+        val staging = File(parent, ".fm-runtime-staging")
+        val backup = File(parent, ".fm-runtime-backup")
+        staging.deleteRecursively()
+        check(staging.mkdirs()) { "Cannot create runtime staging directory." }
+
+        try {
+            extractZipSafely(archive, staging, manifest.maxExtractedBytes)
+            validatePayload(staging)
+            File(staging, ".installed").writeText(
+                "version=" + manifest.version + "\narchitecture=" + manifest.architecture +
+                    "\nsha256=" + manifest.sha256.lowercase(Locale.ROOT) + "\n",
+                Charsets.UTF_8,
+            )
+            backup.deleteRecursively()
+            var movedOldRuntime = false
+            if (runtimeHome.exists()) {
+                check(runtimeHome.renameTo(backup)) { "Cannot preserve previous runtime for rollback." }
+                movedOldRuntime = true
+            }
+            if (!staging.renameTo(runtimeHome)) {
+                if (movedOldRuntime) backup.renameTo(runtimeHome)
+                error("Cannot activate verified runtime bundle.")
+            }
+            return InstallResult(manifest.version, runtimeHome, backup.takeIf { it.exists() })
+        } catch (failure: Throwable) {
+            staging.deleteRecursively()
+            throw failure
+        }
+    }
+
+    private fun parseManifest(text: String): Manifest {
+        val values = linkedMapOf<String, String>()
+        text.lineSequence().forEachIndexed { index, raw ->
+            val line = raw.trim()
+            if (line.isEmpty()) return@forEachIndexed
+            val separator = line.indexOf('=')
+            require(separator > 0) { "Invalid runtime manifest line " + (index + 1) + "." }
+            val key = line.substring(0, separator).trim()
+            val value = line.substring(separator + 1).trim()
+            require(key.matches(Regex("[a-zA-Z][a-zA-Z0-9]*"))) { "Invalid manifest key." }
+            require(values.put(key, value) == null) { "Duplicate runtime manifest key: " + key }
+        }
+        val allowed = setOf("version", "architecture", "sha256", "sizeBytes", "maxExtractedBytes")
+        require(values.keys == allowed) { "Runtime manifest has missing or unknown fields." }
+        val version = values.getValue("version")
+        require(version.matches(Regex("[0-9A-Za-z][0-9A-Za-z._+-]{0,63}"))) { "Invalid runtime version." }
+        val hash = values.getValue("sha256")
+        require(hash.matches(Regex("[a-fA-F0-9]{64}"))) { "Invalid runtime SHA-256." }
+        val size = values.getValue("sizeBytes").toLongOrNull() ?: error("Invalid runtime archive size.")
+        val extracted = values.getValue("maxExtractedBytes").toLongOrNull()
+            ?: error("Invalid maximum extracted size.")
+        require(extracted in 1..(8L * 1024 * 1024 * 1024)) { "Maximum extracted size is outside allowed limit." }
+        return Manifest(version, values.getValue("architecture"), hash, size, extracted)
+    }
+
+    private fun verifyManifestSignature(bytes: ByteArray, signatureBase64: String) {
+        val pemBody = publicKeyPem
+            .replace("-----BEGIN PUBLIC KEY-----", "")
+            .replace("-----END PUBLIC KEY-----", "")
+            .filterNot { it.isWhitespace() }
+        val keyBytes = Base64.getDecoder().decode(pemBody)
+        val publicKey = KeyFactory.getInstance("EC").generatePublic(X509EncodedKeySpec(keyBytes))
+        val verifier = Signature.getInstance("SHA256withECDSA")
+        verifier.initVerify(publicKey)
+        verifier.update(bytes)
+        require(verifier.verify(Base64.getDecoder().decode(signatureBase64.trim()))) {
+            "Runtime manifest signature is invalid."
+        }
+    }
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        FileInputStream(file).use { input ->
+            val buffer = ByteArray(32 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun extractZipSafely(archive: File, destination: File, maxBytes: Long) {
+        val root = destination.canonicalFile
+        var extractedBytes = 0L
+        ZipInputStream(BufferedInputStream(FileInputStream(archive))).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                val name = entry.name
+                require(name.isNotBlank() && !name.startsWith("/") && !name.startsWith("\\") &&
+                    !name.contains('\u0000') && !Regex("^[A-Za-z]:").containsMatchIn(name)) {
+                    "Unsafe path in runtime archive."
+                }
+                val output = File(destination, name).canonicalFile
+                require(output.path.startsWith(root.path + File.separator) || output == root) {
+                    "Runtime archive contains a path traversal entry."
+                }
+                if (entry.isDirectory) {
+                    check(output.isDirectory || output.mkdirs()) { "Cannot create runtime directory." }
+                } else {
+                    check(output.parentFile?.isDirectory == true || output.parentFile?.mkdirs() == true) {
+                        "Cannot create runtime file parent."
+                    }
+                    FileOutputStream(output).buffered().use { sink ->
+                        val buffer = ByteArray(32 * 1024)
+                        while (true) {
+                            val count = zip.read(buffer)
+                            if (count < 0) break
+                            extractedBytes += count
+                            require(extractedBytes <= maxBytes) {
+                                "Runtime archive expands beyond its signed size limit."
+                            }
+                            sink.write(buffer, 0, count)
+                        }
+                    }
+                }
+                zip.closeEntry()
+            }
+        }
+    }
+
+    private fun validatePayload(staging: File) {
+        val rootfs = File(staging, "rootfs")
+        require(File(rootfs, "usr/bin/env").isFile) { "Runtime bundle is missing rootfs/usr/bin/env." }
+        require(File(rootfs, "bin/bash").exists()) { "Runtime bundle is missing rootfs/bin/bash." }
+        require(File(staging, "home/runner").isDirectory) { "Runtime bundle is missing home/runner." }
+    }
+}
