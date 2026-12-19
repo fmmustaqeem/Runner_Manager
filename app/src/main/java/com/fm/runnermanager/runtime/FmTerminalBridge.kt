@@ -76,8 +76,8 @@ object FmTerminalBridge {
             check(layout.runnerHome.isDirectory) {
                 "Runtime home is incomplete: /home/runner is missing."
             }
-            check(layout.proot.isFile && layout.loader.isFile && layout.loader32.isFile) {
-                "ARM64 PRoot binaries are missing from the APK."
+            check(layout.proot.isFile && layout.loader.isFile) {
+                "ARM64 PRoot executable or loader is missing from the APK."
             }
             listOf(layout.scratch, layout.workspace).forEach { dir ->
                 check((dir.isDirectory || dir.mkdirs()) && dir.canWrite()) {
@@ -103,7 +103,12 @@ object FmTerminalBridge {
             )
             val builder = ProcessBuilder(command).redirectErrorStream(true)
             builder.environment()["PROOT_LOADER"] = layout.loader.absolutePath
-            builder.environment()["PROOT_LOADER_32"] = layout.loader32.absolutePath
+            // The 32-bit guest loader is optional for an ARM64-only Ubuntu rootfs.
+            // If present, PRoot can use it for armhf guests; otherwise 32-bit guest
+            // execution remains unavailable without blocking the 64-bit shell.
+            if (layout.loader32.isFile) {
+                builder.environment()["PROOT_LOADER_32"] = layout.loader32.absolutePath
+            }
             builder.environment()["PROOT_TMP_DIR"] = layout.scratch.absolutePath
             val child = builder.start()
             process = child
