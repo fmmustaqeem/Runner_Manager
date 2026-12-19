@@ -12,6 +12,7 @@ This file inventories components considered or planned for distribution. It does
 - Required dependency declarations in that recipe: `libandroid-shmem` and `libtalloc`.
 - Binary files: none currently committed.
 - Build status: source candidate identified; Android NDK build and loader layout are not yet implemented or tested.
+- Compatibility risk: Termux PRoot issue #436 reports a persistent accept/ppoll stall with v5.1.107.91 and reproduces on v5.1.107.105 on an Android 16 ARM64 test device. The FM target device is Android 13/API 33, so applicability is unknown; require a concurrent-loopback-network regression test before release. Do not describe v5.1.107.105 as verified safe.
 - Before release, inspect the source archive's exact COPYING/LICENSE files, retain copyright notices, record local patches, and publish the exact corresponding source and build instructions.
 
 ## talloc — candidate source pinned, licensing review open
@@ -20,8 +21,8 @@ This file inventories components considered or planned for distribution. It does
 - Source: https://www.samba.org/ftp/talloc/talloc-2.5.0.tar.gz
 - Source archive SHA-256: `912afa237510ae542a7733998eb18a12bcda35ab6729c8e2ddb43e8d0ebab007`.
 - Termux package recipe: https://github.com/termux/termux-packages/blob/master/packages/libtalloc/build.sh
-- **License review required:** the Termux package recipe labels the package GPL-3.0, while the talloc library's own license notice is commonly identified as LGPL-3.0-or-later and the source package may contain files under more than one license. Inspect the exact files compiled into the library and the upstream license texts before selecting the linkage model. Do not infer the library's license solely from package-level metadata.
-- Linkage model: **NOT YET SELECTED**. If statically linked, include all relinkable materials required by the exact applicable license; if dynamically linked, preserve the applicable replaceability and notice requirements.
+- **Library license finding:** the `talloc.c` and `talloc.h` library notices state LGPL-3.0-or-later. Termux's package-level `TERMUX_PKG_LICENSE="GPL-3.0"` is broader package metadata and must not be used as a substitute for the library source notices. The archive's full file-by-file inventory still needs inspection before distribution.
+- Linkage model: **NOT YET SELECTED**. Prefer a separately replaceable shared `libtalloc.so` and retain LGPL notices, license text, source, build recipe, and any relinking/replacement materials required by the exact distribution model.
 - Binary files: none currently committed.
 
 ## libandroid-shmem — candidate source pinned, not yet built
@@ -50,7 +51,10 @@ The Ubuntu rootfs archive is not currently included. Before distribution, record
 ## Release checklist
 
 - [ ] Confirm source tags and archive checksums against downloaded archives.
-- [ ] Inspect the exact license files for PRoot, talloc, and libandroid-shmem; resolve any license compatibility question before linking.
+- [x] Confirm PRoot's GPL-2.0 `COPYING` and libandroid-shmem's BSD-3-Clause `LICENSE` from their pinned source tags.
+- [x] Confirm talloc library headers declare LGPL-3.0-or-later; package-level Termux metadata says GPL-3.0 and is not the library's source-level notice.
+- [ ] Inspect every compiled file in the talloc archive and settle the shared/static linkage model before linking.
+- [ ] Reproduce or rule out PRoot issue #436 on the Android 13 target device with concurrent loopback requests.
 - [ ] Pin the Android NDK version and all build dependencies.
 - [ ] Preserve original copyright notices and include full applicable license texts.
 - [ ] Include corresponding source, local patches, build scripts, and relinkable materials where required.
