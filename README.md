@@ -314,3 +314,24 @@ FM Runner Manager remains a separate Android runner-manager project. FM Home is 
 - This change is read-only. It does not add repository writes, workflow dispatch, runner registration, or Start/Stop controls.
 - Verification pending: Android CI build, then on-device re-login/refresh and confirmation that a private repository selected in the FM Ecosystem Reader installation appears.
 - Important: DroidRunner's source repository carries GPL-2.0. This FM change reproduces the installation-based API behavior independently; no DroidRunner source file was copied. Any future direct code reuse must preserve applicable licence and attribution requirements.
+
+## FM Runtime + Terminal Bridge — 19 December 2026
+
+- Created isolated branch `feat/fm-runtime-terminal-bridge` from the current GitHub read-only feature branch.
+- Audited DroidRunner's runtime installer, signed manifest verification, resumable download, safe tar extraction, rollback activation, ARM64 PRoot build, terminal session, and runner-service separation.
+- Added `docs/RUNTIME-TERMINAL-BRIDGE-PLAN.md` defining the FM Ubuntu ARM64 runtime, persistent terminal session, and app-private FM Bridge architecture.
+- **Runtime source added:** signed ECDSA manifest verification, SHA-256 archive checks, HTTPS resumable downloads, storage preflight, safe Ubuntu tar.gz extraction, staged activation/rollback, and a runtime manager are implemented. Dashboard now has Runtime Status and Install/Update controls.
+- **Terminal UI wired:** FM Terminal opens an in-app line-mode Bash session through `FmTerminalBridge`, with attach/send/stop. It is not a full PTY and does not survive Android killing the entire app process.
+- **Still missing before it can run:** published Ubuntu ARM64 rootfs, Android ARM64 PRoot/loader native binaries, configured public signing key and HTTPS release URLs, and foreground-service lifecycle support.
+- No APK has yet been verified for this feature.
+- Runtime and terminal source reuse must comply with DroidRunner's GPL-2.0 licence and retain required third-party notices/source.
+- GitHub repository access remains read-only. Runtime/terminal local shell functionality is a separate workstream; no runner registration or workflow dispatch is enabled.
+- PR #10 remains Draft and unmerged; runtime/terminal work is isolated on this branch.
+
+
+## Runtime bridge code-review update — 19 December 2026
+
+- Runtime installer now enforces the signed extraction-size ceiling across the complete archive and bounds manifest/signature payload sizes.
+- Corrected the ARMv7 rejection test so its altered manifest has a valid ECDSA signature and tests the intended architecture guard.
+- FM Terminal now treats the 32-bit guest loader as optional for the ARM64 Ubuntu shell; a missing optional loader no longer blocks 64-bit terminal startup. ARMHF guest execution remains unavailable unless that loader is later built and packaged.
+- Source changes are committed on `feat/fm-runtime-terminal-bridge`. CI, APK creation, PRoot binary packaging, Ubuntu rootfs publication, and ZTE device tests remain pending.

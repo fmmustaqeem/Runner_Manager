@@ -6,6 +6,12 @@ plugins {
 val configuredGitHubClientId = providers.gradleProperty("githubAppClientId")
     .orElse(providers.environmentVariable("FM_GITHUB_APP_CLIENT_ID"))
     .getOrElse("")
+val configuredRuntimePublicKey = providers.gradleProperty("fmRuntimeSigningPublicKey")
+    .orElse(providers.environmentVariable("FM_RUNTIME_SIGNING_PUBLIC_KEY"))
+    .getOrElse("")
+val runtimeManifestUrl = providers.gradleProperty("fmRuntimeManifestUrl").orElse(providers.environmentVariable("FM_RUNTIME_MANIFEST_URL")).getOrElse("")
+val runtimeSignatureUrl = providers.gradleProperty("fmRuntimeSignatureUrl").orElse(providers.environmentVariable("FM_RUNTIME_SIGNATURE_URL")).getOrElse("")
+val runtimeArchiveUrl = providers.gradleProperty("fmRuntimeArchiveUrl").orElse(providers.environmentVariable("FM_RUNTIME_ARCHIVE_URL")).getOrElse("")
 
 // Release credentials are supplied only by the build environment. Never commit a keystore.
 val releaseStorePath = providers.environmentVariable("FM_RELEASE_STORE_FILE").orNull
@@ -43,6 +49,13 @@ android {
         versionName = appVersionName
         val escapedClientId = configuredGitHubClientId.replace("\\", "\\\\").replace("\"", "\\\"")
         buildConfigField("String", "GITHUB_APP_CLIENT_ID", "\"$escapedClientId\"")
+        val escapedRuntimePublicKey = configuredRuntimePublicKey
+            .replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n")
+        buildConfigField("String", "FM_RUNTIME_SIGNING_PUBLIC_KEY", "\"$escapedRuntimePublicKey\"")
+        fun escapeBuildConfig(value: String) = value.replace("\\", "\\\\").replace("\"", "\\\"")
+        buildConfigField("String", "FM_RUNTIME_MANIFEST_URL", "\"${escapeBuildConfig(runtimeManifestUrl)}\"")
+        buildConfigField("String", "FM_RUNTIME_SIGNATURE_URL", "\"${escapeBuildConfig(runtimeSignatureUrl)}\"")
+        buildConfigField("String", "FM_RUNTIME_ARCHIVE_URL", "\"${escapeBuildConfig(runtimeArchiveUrl)}\"")
     }
 
     signingConfigs {
@@ -70,6 +83,9 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+    // PRoot is an executable ELF payload stored in jniLibs and must be extracted
+    // to nativeLibraryDir so Android can exec it on modern releases.
+    packaging { jniLibs { useLegacyPackaging = true } }
 }
 
 // Do not silently produce an unsigned "release" APK that cannot update an installed signed app.
@@ -87,5 +103,6 @@ gradle.taskGraph.whenReady {
 }
 
 dependencies {
+    implementation("org.apache.commons:commons-compress:1.28.0")
     testImplementation("junit:junit:4.13.2")
 }

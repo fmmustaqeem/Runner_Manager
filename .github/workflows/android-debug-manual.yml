@@ -5,6 +5,7 @@ on:
   pull_request:
     branches:
       - main
+      - feat/github-login-no-client-id-prompt
     types: [opened, synchronize, reopened]
   push:
     branches:
@@ -15,6 +16,7 @@ on:
       - feat/github-readonly-connection-v1
       - fix/promote-runner-manager-to-main-2026-10-15
       - feat/github-login-no-client-id-prompt
+      - feat/fm-runtime-terminal-bridge
 
 permissions:
   contents: read
@@ -169,6 +171,10 @@ jobs:
         env:
           # Public GitHub App Client ID; configure as a repository Actions variable.
           FM_GITHUB_APP_CLIENT_ID: ${{ vars.FM_GITHUB_APP_CLIENT_ID }}
+          FM_RUNTIME_SIGNING_PUBLIC_KEY: ${{ vars.FM_RUNTIME_SIGNING_PUBLIC_KEY }}
+          FM_RUNTIME_MANIFEST_URL: ${{ vars.FM_RUNTIME_MANIFEST_URL }}
+          FM_RUNTIME_SIGNATURE_URL: ${{ vars.FM_RUNTIME_SIGNATURE_URL }}
+          FM_RUNTIME_ARCHIVE_URL: ${{ vars.FM_RUNTIME_ARCHIVE_URL }}
         run: |
           set -euo pipefail
           sdk_aapt2="$ANDROID_HOME/build-tools/35.0.1/aapt2"
