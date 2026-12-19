@@ -210,7 +210,7 @@ class MainActivity : Activity() {
         runnerPanel.addView(githubStatusLabel!!)
         runnerPanel.addView(text("Runner status: Read-only metadata only; Start/Stop disabled", 13f, muted, false).apply { setPadding(0, dp(5), 0, 0) })
         runnerPanel.addView(Button(this).apply {
-            text = "Connect GitHub (read-only)"
+            text = "Continue with GitHub"
             setOnClickListener { beginGitHubConnection() }
         }, marginParams(bottom = 6))
         runnerPanel.addView(Button(this).apply {
@@ -414,26 +414,14 @@ class MainActivity : Activity() {
             return
         }
 
-        // Developer fallback only: production/public builds should configure the ID at build time.
-        val input = EditText(this).apply {
-            hint = "Client ID (developer setup only)"
-            inputType = InputType.TYPE_CLASS_TEXT
-            setText(githubClientIds[slot].orEmpty())
-        }
+        githubStatusLabel?.text = "GitHub connection: Login setup required"
         AlertDialog.Builder(this)
-            .setTitle("GitHub App setup required")
-            .setMessage("This build has no GitHub App Client ID configured. Set GITHUB_APP_CLIENT_ID in the build environment. For local developer testing only, you may enter a public Client ID here. Never enter a password, PAT, client secret, or runner token.")
-            .setView(input)
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Continue") { _, _ ->
-                val clientId = input.text.toString().trim()
-                if (clientId.isBlank()) {
-                    Toast.makeText(this, "Configure the GitHub App Client ID in this build.", Toast.LENGTH_LONG).show()
-                } else {
-                    githubClientIds[slot] = clientId
-                    startDeviceFlow(slot, clientId)
-                }
-            }.show()
+            .setTitle("GitHub login is not configured")
+            .setMessage("This app build is missing its built-in GitHub App configuration. You do not need to enter a Client ID or password. Install a build created with the FM GitHub App Client ID configured, then tap Continue with GitHub.")
+            .setPositiveButton("OK", null)
+            .show()
+        recordActivity("github_login_configuration_missing", "BLOCKED", slot)
+        logAudit("github_login_configuration_missing")
     }
 
     private fun startDeviceFlow(slot: Int, clientId: String) {
