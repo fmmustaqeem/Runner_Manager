@@ -606,12 +606,23 @@ class MainActivity : Activity() {
                             updateRepositorySpinner()
                         }
                     }
-                }.onFailure {
+                }.onFailure { failure ->
+                    val message = failure.message.orEmpty()
+                    val reason = when {
+                        message.contains("HTTP 401") -> "http_401_unauthorized"
+                        message.contains("HTTP 403") -> "http_403_forbidden"
+                        message.contains("HTTP 404") -> "http_404_not_found"
+                        message.contains("token refresh failed", ignoreCase = true) -> "refresh_rejected"
+                        failure is java.net.SocketTimeoutException -> "network_timeout"
+                        failure is java.net.UnknownHostException -> "network_unavailable"
+                        failure is javax.net.ssl.SSLException -> "tls_error"
+                        else -> "local_or_unclassified_error"
+                    }
                     runOnUiThread {
                         if (selectedAccount == slot) {
-                            githubStatusLabel?.text = "GitHub connection: Sign-in needs attention"
+                            githubStatusLabel?.text = "GitHub connection: Sign-in needs attention ($reason)"
                         }
-                        recordActivity("github_session_restore_failed", "FAILED", slot)
+                        recordActivity("github_session_restore_failed_$reason", "FAILED", slot)
                     }
                 }
             }
