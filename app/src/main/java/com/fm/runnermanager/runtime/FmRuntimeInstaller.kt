@@ -37,11 +37,10 @@ class FmRuntimeInstaller(
 
     fun install(archive: File, manifestBytes: ByteArray, signatureBase64: String): InstallResult {
         require(archive.isFile && archive.canRead()) { "Runtime archive is missing or unreadable." }
-        val manifest = parseManifest(manifestBytes.toString(Charsets.UTF_8))
+        val manifest = verifyManifest(manifestBytes, signatureBase64)
         require(manifest.architecture == "aarch64") { "Only Ubuntu ARM64 runtime bundles are supported." }
         require(manifest.sizeBytes in 1..maxArchiveBytes) { "Runtime archive size is outside the allowed limit." }
         require(archive.length() == manifest.sizeBytes) { "Runtime archive size does not match its signed manifest." }
-        verifyManifestSignature(manifestBytes, signatureBase64)
         require(sha256(archive).equals(manifest.sha256, ignoreCase = true)) {
             "Runtime archive SHA-256 does not match its signed manifest."
         }
@@ -81,6 +80,12 @@ class FmRuntimeInstaller(
             staging.deleteRecursively()
             throw failure
         }
+    }
+
+    fun verifyManifest(manifestBytes: ByteArray, signatureBase64: String): Manifest {
+        val manifest = parseManifest(manifestBytes.toString(Charsets.UTF_8))
+        verifyManifestSignature(manifestBytes, signatureBase64)
+        return manifest
     }
 
     private fun parseManifest(text: String): Manifest {
