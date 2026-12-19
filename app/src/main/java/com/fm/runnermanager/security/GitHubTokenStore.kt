@@ -61,6 +61,70 @@ class GitHubTokenStore(context: Context) {
         check(prefs.edit().remove(keyName(accountId)).commit()) { "Could not clear GitHub session" }
     }
 
+    data class PendingDeviceAuth(
+        val deviceCode: String,
+        val userCode: String,
+        val verificationUri: String,
+        val expiresAtMillis: Long,
+        val intervalSeconds: Long
+    )
+
+    /** Persist an in-progress device authorization only as Android Keystore AES-GCM ciphertext. */
+    @Synchronized
+    fun putPending(accountId: Int, pending: PendingDeviceAuth) {
+        require(accountId > 0)
+        require(pending.deviceCode.isNotBlank() && pending.userCode.isNotBlank())
+        require(pending.expiresAtMillis > System.currentTimeMillis())
+        val json = JSONObject()
+            .put("device_code", pending.deviceCode)
+            .put("user_code", pending.userCode)
+            .put("verification_uri", pending.verificationUri)
+            .put("expires_at", pending.expiresAtMillis)
+            .put("interval_seconds", pending.intervalSeconds.coerceAtLeast(1L))
+            .toString()
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, key())
+        val packed = cipher.iv + cipher.doFinal(json.toByteArray(Charsets.UTF_8))
+        check(prefs.edit().putString(pendingKeyName(accountId), Base64.encodeToString(packed, Base64.NO_WRAP)).commit()) {
+            "Could not persist encrypted pending GitHub authorization"
+        }
+    }
+
+    @Synchronized
+    fun getPending(accountId: Int): PendingDeviceAuth? {
+        require(accountId > 0)
+        val encoded = prefs.getString(pendingKeyName(accountId), null) ?: return null
+        val pending = runCatching {
+            val packed = Base64.decode(encoded, Base64.NO_WRAP)
+            require(packed.size > 12)
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, packed.copyOfRange(0, 12)))
+            val json = JSONObject(cipher.doFinal(packed.copyOfRange(12, packed.size)).toString(Charsets.UTF_8))
+            PendingDeviceAuth(
+                deviceCode = json.getString("device_code"),
+                userCode = json.getString("user_code"),
+                verificationUri = json.getString("verification_uri"),
+                expiresAtMillis = json.getLong("expires_at"),
+                intervalSeconds = json.optLong("interval_seconds", 5L).coerceAtLeast(1L)
+            )
+        }.getOrNull()
+        if (pending == null || pending.expiresAtMillis <= System.currentTimeMillis()) {
+            clearPending(accountId)
+            return null
+        }
+        return pending
+    }
+
+    @Synchronized
+    fun clearPending(accountId: Int) {
+        require(accountId > 0)
+        check(prefs.edit().remove(pendingKeyName(accountId)).commit()) {
+            "Could not clear pending GitHub authorization"
+        }
+    }
+
+    private fun pendingKeyName(accountId: Int) = "pending_account_$accountId"
+
     private fun keyName(accountId: Int) = "account_$accountId"
 
     private fun key(): SecretKey {
