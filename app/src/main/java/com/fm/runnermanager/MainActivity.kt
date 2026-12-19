@@ -520,7 +520,10 @@ class MainActivity : Activity() {
                             githubTokenStore.clearPending(slot)
                             throw IllegalStateException("Authorization denied")
                         }
-                        "incorrect_client_credentials" -> throw IllegalStateException("Invalid Client ID")
+                        "incorrect_client_credentials" -> {
+                            githubTokenStore.clearPending(slot)
+                            throw IllegalStateException("Invalid Client ID")
+                        }
                     }
                     if (result.intervalSeconds != null) interval = maxOf(interval, result.intervalSeconds)
                 }
@@ -556,11 +559,15 @@ class MainActivity : Activity() {
                         pending.verificationUri + "\nEnter the saved one-time code:\n" + pending.userCode +
                         "\n\nThe code is restored from encrypted local storage. Approve only the intended GitHub account.")
                     .setPositiveButton("Open page & resume") { _, _ ->
+                        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(ClipData.newPlainText("GitHub device code", pending.userCode))
                         try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(pending.verificationUri))) } catch (_: Exception) { }
                         val remaining = ((pending.expiresAtMillis - System.currentTimeMillis()) / 1000L).coerceAtLeast(1L)
                         pollDeviceFlow(GitHubDeviceFlowClient(clientId), pending.deviceCode, remaining, pending.intervalSeconds, slot)
                     }
                     .setNeutralButton("I've opened it") { _, _ ->
+                        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(ClipData.newPlainText("GitHub device code", pending.userCode))
                         val remaining = ((pending.expiresAtMillis - System.currentTimeMillis()) / 1000L).coerceAtLeast(1L)
                         pollDeviceFlow(GitHubDeviceFlowClient(clientId), pending.deviceCode, remaining, pending.intervalSeconds, slot)
                     }
