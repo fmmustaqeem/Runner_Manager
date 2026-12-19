@@ -22,7 +22,7 @@ This file inventories components considered or planned for distribution. It does
 - Source archive SHA-256: `912afa237510ae542a7733998eb18a12bcda35ab6729c8e2ddb43e8d0ebab007`.
 - Termux package recipe: https://github.com/termux/termux-packages/blob/master/packages/libtalloc/build.sh
 - **Library license finding:** the `talloc.c` and `talloc.h` library notices state LGPL-3.0-or-later. Termux's package-level `TERMUX_PKG_LICENSE="GPL-3.0"` is broader package metadata and must not be used as a substitute for the library source notices. The archive's full file-by-file inventory still needs inspection before distribution.
-- Linkage model: **NOT YET SELECTED**. Prefer a separately replaceable shared `libtalloc.so` and retain LGPL notices, license text, source, build recipe, and any relinking/replacement materials required by the exact distribution model.
+- Linkage model: **NOT YET SELECTED**. The inspected Termux recipe explicitly creates and installs `libtalloc.a` (static archive); do not assume a shared `libtalloc.so` is available. If static linkage is selected, determine and provide the object files/relinking materials and other LGPL-3.0-or-later materials required for the exact distribution model. A shared-library build is an alternative only if it can be produced and verified from the pinned source.
 - Binary files: none currently committed.
 
 ## libandroid-shmem — candidate source pinned, not yet built
@@ -53,7 +53,7 @@ The Ubuntu rootfs archive is not currently included. Before distribution, record
 - [ ] Confirm source tags and archive checksums against downloaded archives.
 - [x] Confirm PRoot's GPL-2.0 `COPYING` and libandroid-shmem's BSD-3-Clause `LICENSE` from their pinned source tags.
 - [x] Confirm talloc library headers declare LGPL-3.0-or-later; package-level Termux metadata says GPL-3.0 and is not the library's source-level notice.
-- [ ] Inspect every compiled file in the talloc archive and settle the shared/static linkage model before linking.
+- [ ] Inspect every compiled file in the talloc archive and settle the shared/static linkage model before linking; the inspected Termux recipe builds a static `libtalloc.a`, so relinking materials must be considered if that route is used.
 - [ ] Reproduce or rule out PRoot issue #436 on the Android 13 target device with concurrent loopback requests.
 - [ ] Pin the Android NDK version and all build dependencies.
 - [ ] Preserve original copyright notices and include full applicable license texts.
