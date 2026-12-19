@@ -32,7 +32,9 @@ import android.widget.TextView
 import android.widget.Toast
 import com.fm.runnermanager.adapters.GitHubDeviceFlowClient
 import com.fm.runnermanager.security.GitHubTokenStore
+import com.fm.runnermanager.runtime.FmTerminalBridge
 import java.util.concurrent.Executors
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -204,6 +206,20 @@ class MainActivity : Activity() {
                 editAlias(selectedAccount, alias)
             }
         }, marginParams(bottom = 12))
+
+        section(root, "FM Runtime & Terminal")
+        root.addView(text("Ubuntu ARM64 runtime and the built-in FM shell. Runtime installation is not yet available in this build; the terminal will remain safely unavailable until its verified rootfs and PRoot binaries are installed.", 13f, muted, false)
+            .apply { setPadding(0, 0, 0, dp(8)) })
+        val runtimeActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        runtimeActions.addView(Button(this).apply {
+            text = "Runtime status"
+            setOnClickListener { showFmRuntimeStatus() }
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(4) })
+        runtimeActions.addView(Button(this).apply {
+            text = "Open FM Terminal"
+            setOnClickListener { showFmTerminal() }
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(4) })
+        root.addView(runtimeActions, marginParams(bottom = 12))
 
         section(root, "Runner & job activity")
         val runnerPanel = LinearLayout(this).apply {
@@ -1034,6 +1050,97 @@ class MainActivity : Activity() {
         val old = auditPreferences.getString("entries", "") ?: ""
         val next = (listOf(stamp + " | " + action) + old.lines().filter { it.isNotBlank() }).take(100)
         auditPreferences.edit().putString("entries", next.joinToString("\n")).apply()
+    }
+
+    private fun showFmRuntimeStatus() {
+        val runtimeDir = File(filesDir, "fm-runtime")
+        val installed = File(runtimeDir, ".installed")
+        val proot = File(applicationInfo.nativeLibraryDir, "libproot.so")
+        val loader = File(applicationInfo.nativeLibraryDir, "libproot-loader.so")
+        val free = runtimeDir.parentFile?.usableSpace ?: filesDir.usableSpace
+        val status = if (installed.isFile) installed.readText().take(500) else "Runtime status: NOT INSTALLED"
+        val message = status + "\nRuntime directory: " + runtimeDir.absolutePath +
+            "\nPRoot binary: " + (if (proot.isFile) "present" else "missing") +
+            "\nPRoot loader: " + (if (loader.isFile) "present" else "missing") +
+            "\nFree app storage: " + formatBytes(free)
+        AlertDialog.Builder(this)
+            .setTitle("FM Ubuntu Runtime")
+            .setMessage(message)
+            .setPositiveButton("Close", null)
+            .show()
+    }
+
+    private fun showFmTerminal() {
+        val wrapper = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+        val output = TextView(this).apply {
+            textSize = 12f
+            setTextColor(0xFFEAF2FF.toInt())
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            setBackgroundColor(0xFF081426.toInt())
+            text = "[FM Terminal] Session is local to this app process.\n"
+        }
+        val scroller = ScrollView(this).apply { addView(output) }
+        wrapper.addView(scroller, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(260)
+        ))
+        val command = EditText(this).apply {
+            hint = "Enter shell command"
+            setSingleLine(true)
+        }
+        wrapper.addView(command)
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val start = Button(this).apply {
+            text = "Start"
+            setOnClickListener {
+                try {
+                    FmTerminalBridge.start(
+                        FmTerminalBridge.RuntimeLayout(
+                            File(filesDir, "fm-runtime"),
+                            File(applicationInfo.nativeLibraryDir),
+                            filesDir,
+                        )
+                    )
+                    output.append("[FM Terminal] state: " + FmTerminalBridge.state().name + "\n")
+                } catch (failure: Throwable) {
+                    output.append("[FM Terminal] " + (failure.message ?: "Start failed") + "\n")
+                }
+            }
+        }
+        val send = Button(this).apply {
+            text = "Send"
+            setOnClickListener {
+                try {
+                    FmTerminalBridge.send(command.text.toString())
+                    command.text.clear()
+                } catch (failure: Throwable) {
+                    output.append("[FM Terminal] " + (failure.message ?: "Send failed") + "\n")
+                }
+            }
+        }
+        val stop = Button(this).apply {
+            text = "Stop"
+            setOnClickListener { FmTerminalBridge.stop() }
+        }
+        actions.addView(start, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        actions.addView(send, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        actions.addView(stop, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        wrapper.addView(actions)
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("FM Terminal • line mode")
+            .setView(wrapper)
+            .setNegativeButton("Close", null)
+            .create()
+        val subscription = FmTerminalBridge.attach { line ->
+            handler.post {
+                output.append(line + "\n")
+                scroller.post { scroller.fullScroll(View.FOCUS_DOWN) }
+            }
+        }
+        dialog.setOnDismissListener { subscription.close() }
+        dialog.show()
     }
 
     private fun diagnosticsText(): String {
