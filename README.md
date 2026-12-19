@@ -267,3 +267,11 @@ FM Runner Manager remains a separate Android runner-manager project. FM Home is 
 - The selected value and dropdown rows now use the app's readable cyan-on-navy styling instead of Android's default dark text that was difficult to read in Dark Mode.
 - Code commit: `08ff7347ba5f5c48c08cef97986d99367ab39eb5`.
 - Status: code change committed to the GitHub Device Flow draft branch; Android build and physical-device visual verification are still pending.
+
+## Diagnostics status accuracy — 19 December 2026
+
+- Replaced the hard-coded `GitHub connection: Not configured` diagnostics value with a live status derived from the selected account's in-memory authenticated identity and encrypted saved session.
+- Diagnostics now distinguishes an active read-only GitHub session, a saved session awaiting validation/restoration, and a disconnected account.
+- Corrected the capability description: repository/workflow metadata methods exist as a read-only adapter; the on-device runner runtime and GitHub runner registration are still not implemented.
+- Code commit: `cdd8b0bf85f926db295144da23714cc892251b86`.
+- Status: committed to the PR #10 draft branch; Android build and device verification pending.
