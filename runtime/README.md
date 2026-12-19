@@ -49,7 +49,7 @@ The helper writes `.manifest` and `.manifest.sig.b64` beside the archive and pri
 - Runtime manager and dashboard Install/Update control: wired; requires configured release URLs and public key.
 - FM Terminal screen and process-scoped line-mode Bash bridge: wired; requires a working rootfs and PRoot payload.
 - Ubuntu rootfs archive: **not yet built or published**.
-- Android ARM64 PRoot executable and loaders in `app/src/main/jniLibs/arm64-v8a`: **not yet built or packaged**.
+- Android ARM64 PRoot executable and 64-bit loader in `app/src/main/jniLibs/arm64-v8a`: **not yet built or packaged**. The 32-bit guest loader is optional for the ARM64-only Ubuntu shell; if it is absent, 32-bit guest binaries will not be supported.
 - PRoot source candidate `termux/proot` tag `v5.1.107.105`, talloc candidate `2.5.0`, and libandroid-shmem candidate `0.7` are recorded with source archive SHA-256 values in `THIRD_PARTY_NOTICES.md`; exact archive verification, source-level license audit, build recipe, and binary hashes: **not yet completed**.
 - Public runtime signing key and HTTPS release URLs: **not yet configured**.
 - Android build, APK installation, and ZTE device runtime verification: **not yet passed for this feature**.
@@ -76,6 +76,8 @@ Before packaging any PRoot or loader binary:
 An Android build-script project was reviewed as a possible recipe. Its MIT license is separate from PRoot's GPL license and talloc's LGPL license. Its currently documented dependency versions are old, so do not adopt its binaries or version pins without a fresh compatibility and security review.
 
 ## Runtime release configuration
+
+The FM Terminal bridge requires the ARM64 PRoot executable and its 64-bit loader. A 32-bit guest loader is optional: if packaged, PRoot may support armhf guests; if absent, the 64-bit Ubuntu shell must still start. The bridge no longer blocks startup solely because the optional 32-bit loader is missing.
 
 The app reads these build-time values:
 
