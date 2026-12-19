@@ -327,3 +327,11 @@ FM Runner Manager remains a separate Android runner-manager project. FM Home is 
 - Runtime and terminal source reuse must comply with DroidRunner's GPL-2.0 licence and retain required third-party notices/source.
 - GitHub repository access remains read-only. Runtime/terminal local shell functionality is a separate workstream; no runner registration or workflow dispatch is enabled.
 - PR #10 remains Draft and unmerged; runtime/terminal work is isolated on this branch.
+
+
+## Runtime bridge code-review update — 19 December 2026
+
+- Runtime installer now enforces the signed extraction-size ceiling across the complete archive and bounds manifest/signature payload sizes.
+- Corrected the ARMv7 rejection test so its altered manifest has a valid ECDSA signature and tests the intended architecture guard.
+- FM Terminal now treats the 32-bit guest loader as optional for the ARM64 Ubuntu shell; a missing optional loader no longer blocks 64-bit terminal startup. ARMHF guest execution remains unavailable unless that loader is later built and packaged.
+- Source changes are committed on `feat/fm-runtime-terminal-bridge`. CI, APK creation, PRoot binary packaging, Ubuntu rootfs publication, and ZTE device tests remain pending.
