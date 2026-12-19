@@ -10,7 +10,9 @@ import java.util.Base64
 import java.security.MessageDigest
 
 class FmRuntimeInstallerTest {
-    private fun fixture(): Triple<File, String, String> {
+    private data class Fixture(val archive: File, val manifest: String, val publicKeyPem: String, val signature: String)
+
+    private fun fixture(): Fixture {
         val archive = File.createTempFile("fm-runtime-test", ".tar")
         archive.writeBytes("not-a-real-tar".toByteArray())
         val hash = MessageDigest.getInstance("SHA-256").digest(archive.readBytes())
@@ -22,8 +24,7 @@ class FmRuntimeInstallerTest {
             "sizeBytes=" + archive.length(),
             "maxExtractedBytes=1048576",
         ).joinToString("\n") + "\n"
-        val generator = KeyPairGenerator.getInstance("EC").apply { initialize(256) }
-        val pair = generator.generateKeyPair()
+        val pair = KeyPairGenerator.getInstance("EC").apply { initialize(256) }.generateKeyPair()
         val signer = Signature.getInstance("SHA256withECDSA").apply {
             initSign(pair.private)
             update(manifest.toByteArray(Charsets.UTF_8))
@@ -31,41 +32,36 @@ class FmRuntimeInstallerTest {
         val signature = Base64.getEncoder().encodeToString(signer.sign())
         val publicKey = Base64.getMimeEncoder(64, "\n".toByteArray()).encodeToString(pair.public.encoded)
         val pem = "-----BEGIN PUBLIC KEY-----\n" + publicKey + "\n-----END PUBLIC KEY-----"
-        return Triple(archive, manifest, pem + "\n" + signature)
+        return Fixture(archive, manifest, pem, signature)
     }
 
     @Test
-    fun rejectsInvalidManifestSignatureBeforeExtraction() {
-        val (archive, manifest, packed) = fixture()
-        val publicKey = packed.substringBefore("\n-----END PUBLIC KEY-----") +
-            "\n-----END PUBLIC KEY-----"
-        val installer = FmRuntimeInstaller(File(archive.parentFile, "active-runtime"), publicKey)
+    fun rejectsManifestTamperingBeforeExtraction() {
+        val test = fixture()
+        val installer = FmRuntimeInstaller(File(test.archive.parentFile, "active-runtime"), test.publicKeyPem)
+        val alteredManifest = test.manifest.replace("0.0.1-test", "0.0.2-test")
         try {
             val error = assertThrows(IllegalArgumentException::class.java) {
-                installer.install(archive, manifest.toByteArray(Charsets.UTF_8), Base64.getEncoder().encodeToString(byteArrayOf(1, 2, 3)))
+                installer.install(test.archive, alteredManifest.toByteArray(Charsets.UTF_8), test.signature)
             }
             assertTrue(error.message.orEmpty().contains("signature"))
         } finally {
-            archive.delete()
+            test.archive.delete()
         }
     }
 
     @Test
-    fun rejectsArchiveHashMismatchEvenWithValidManifestSignature() {
-        val (archive, originalManifest, packed) = fixture()
-        val publicKey = packed.substringBefore("\n-----END PUBLIC KEY-----") +
-            "\n-----END PUBLIC KEY-----"
-        val signature = packed.substringAfter("\n-----END PUBLIC KEY-----\n")
-        val tampered = originalManifest.replace(Regex("sha256=[a-f0-9]+"), "sha256=" + "0".repeat(64))
-        val generator = KeyPairGenerator.getInstance("EC")
-        // The original signature cannot validate a modified manifest.
-        val installer = FmRuntimeInstaller(File(archive.parentFile, "active-runtime"), publicKey)
+    fun rejectsUnsupportedRuntimeArchitecture() {
+        val test = fixture()
+        val installer = FmRuntimeInstaller(File(test.archive.parentFile, "active-runtime"), test.publicKeyPem)
+        val alteredManifest = test.manifest.replace("architecture=aarch64", "architecture=armv7")
         try {
-            assertThrows(IllegalArgumentException::class.java) {
-                installer.install(archive, tampered.toByteArray(Charsets.UTF_8), signature)
+            val error = assertThrows(IllegalArgumentException::class.java) {
+                installer.install(test.archive, alteredManifest.toByteArray(Charsets.UTF_8), test.signature)
             }
+            assertTrue(error.message.orEmpty().contains("ARM64"))
         } finally {
-            archive.delete()
+            test.archive.delete()
         }
     }
 }
