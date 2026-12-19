@@ -50,7 +50,7 @@ The helper writes `.manifest` and `.manifest.sig.b64` beside the archive and pri
 - FM Terminal screen and process-scoped line-mode Bash bridge: wired; requires a working rootfs and PRoot payload.
 - Ubuntu rootfs archive: **not yet built or published**.
 - Android ARM64 PRoot executable and loaders in `app/src/main/jniLibs/arm64-v8a`: **not yet built or packaged**.
-- PRoot source revision, build recipe, talloc revision, and binary hashes: **not yet pinned**.
+- PRoot source candidate `termux/proot` tag `v5.1.107.105`, talloc candidate `2.5.0`, and libandroid-shmem candidate `0.7` are recorded with source archive SHA-256 values in `THIRD_PARTY_NOTICES.md`; exact archive verification, source-level license audit, build recipe, and binary hashes: **not yet completed**.
 - Public runtime signing key and HTTPS release URLs: **not yet configured**.
 - Android build, APK installation, and ZTE device runtime verification: **not yet passed for this feature**.
 
