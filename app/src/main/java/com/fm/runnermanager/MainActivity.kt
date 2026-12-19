@@ -278,7 +278,7 @@ class MainActivity : Activity() {
             text = "Refresh device metrics"
             setOnClickListener { refreshMetrics(); Toast.makeText(this@MainActivity, "Device metrics refreshed.", Toast.LENGTH_SHORT).show() }
         })
-        root.addView(text("Safety: access token memory-only • no credentials logged • no packages installed • runner controls disabled",
+        root.addView(text("Safety: GitHub tokens encrypted with Android Keystore • no credentials logged • no packages installed • runner controls disabled",
             12f, muted, false).apply { setPadding(0, dp(10), 0, 0) })
         styleTree(root)
     }
