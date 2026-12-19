@@ -251,3 +251,12 @@ FM Runner Manager remains a separate Android runner-manager project. FM Home is 
 - **Not verified:** installation on the ZTE device, GitHub Device Flow end-to-end, app restart recovery, encrypted token restore, or signed release build for this commit.
 - **PR #11 correction:** PR #11 was merged on 19 December 2026 (merge commit `66ad7bd013dcec41c56339acfc031f87c6cfb32c`). The earlier statement in the section above that PR #11 was open and unmerged was accurate when written but is now superseded.
 - PR #10 remains Draft and unmerged pending review and device-level acceptance. Do not treat this debug artifact as a signed release APK.
+
+
+## GitHub login validation tests — 19 December 2026
+
+- **PR #10 Debug CI run #93: PASS** — [workflow run](https://github.com/fmmustaqeem/Runner_Manager/actions/runs/50487656044), source commit `40cbeaa28ca5208662dbe442e3f63c1b1879c767`.
+- Added `GitHubInputValidationTest` with five JVM test cases covering configured/blank Client IDs, CR/LF rejection, safe repository path parts, and traversal/URL-injection rejection.
+- Verified in job logs: `:app:testDebugUnitTest` executed (not `NO-SOURCE`) and Gradle reported `BUILD SUCCESSFUL`.
+- Debug artifact is not a release APK: `fm-runner-manager-debug-apk`, artifact ID `17312796545`, SHA-256 `75b17db9b3d4e019ace9d89bf57c1dacc8c59191a17ab4d03f1adb2b60104315`, expires 26 December 2026.
+- **Signed release still pending:** the signed workflow is configured to output `app-release.apk` and verify package/version/signature plus `FM_EXPECTED_CERT_SHA256`. No new signed artifact is claimed by this entry.
