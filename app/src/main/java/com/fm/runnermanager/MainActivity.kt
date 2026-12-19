@@ -832,20 +832,37 @@ class MainActivity : Activity() {
 
     private fun showAuditLog() {
         val entries = auditPreferences.getString("entries", "") ?: ""
-        AlertDialog.Builder(this).setTitle("Local Security Audit Log")
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Local Security Audit Log")
             .setMessage(if (entries.isBlank()) "No local security/admin events recorded yet." else entries)
-            .setPositiveButton("Close", null)
-            .setNeutralButton("Clear log…") { _, _ ->
-                AlertDialog.Builder(this@MainActivity)
-                    .setTitle("Clear Security Audit Log?")
-                    .setMessage("This removes local security/admin event history. Activity History remains separate. This action cannot be undone.")
-                    .setNegativeButton("Cancel", null)
-                    .setPositiveButton("Clear Audit Log") { _, _ ->
-                        auditPreferences.edit().remove("entries").apply()
-                        logAuditWithoutHistory("audit_log_cleared_after_confirmation")
-                        Toast.makeText(this@MainActivity, "Audit Log cleared after confirmation.", Toast.LENGTH_SHORT).show()
-                    }.show()
-            }.show()
+            .setPositiveButton("Copy", null)
+            .setNeutralButton("Export / Share", null)
+            .setNegativeButton("Close", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val current = auditPreferences.getString("entries", "") ?: ""
+                val text = if (current.isBlank()) "No local security/admin events recorded yet." else current
+                (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
+                    .setPrimaryClip(ClipData.newPlainText("FM Runner Manager Security Audit Log", text))
+                logAuditWithoutHistory("audit_log_copied")
+                Toast.makeText(this@MainActivity, "Security Audit Log copied.", Toast.LENGTH_SHORT).show()
+            }
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                val current = auditPreferences.getString("entries", "") ?: ""
+                val body = if (current.isBlank()) "No local security/admin events recorded yet." else current
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, "FM Runner Manager Security Audit Log")
+                    putExtra(Intent.EXTRA_TEXT, body)
+                }
+                logAuditWithoutHistory("audit_log_export_share_opened")
+                startActivity(Intent.createChooser(send, "Export Security Audit Log"))
+            }
+        }
+        dialog.show()
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setTextColor(accent)
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(accent)
     }
 
     private fun logAudit(action: String) {
