@@ -92,6 +92,8 @@ class FmRuntimeInstaller(
     }
 
     fun verifyManifest(manifestBytes: ByteArray, signatureBase64: String): Manifest {
+        require(manifestBytes.size in 1..(16 * 1024)) { "Runtime manifest size is outside the allowed limit." }
+        require(signatureBase64.length in 1..(8 * 1024)) { "Runtime signature size is outside the allowed limit." }
         val manifest = parseManifest(manifestBytes.toString(Charsets.UTF_8))
         verifyManifestSignature(manifestBytes, signatureBase64)
         return manifest
@@ -230,6 +232,7 @@ class FmRuntimeInstaller(
                     if (count < 0) break
                     written += count
                     require(written <= maxBytes) { "Runtime file exceeds extraction limit." }
+                    onBytes(count.toLong())
                     sink.write(buffer, 0, count)
                 }
             }
