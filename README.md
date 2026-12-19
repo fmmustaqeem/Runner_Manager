@@ -285,3 +285,12 @@ FM Runner Manager remains a separate Android runner-manager project. FM Home is 
 - Code commit: `4ec3cc5bb458bad05f998c8abf826b5920c281e4`.
 - **Verification pending:** Android build, unit/build checks, and physical-device testing have not yet been run for this commit.
 - Read-only scope remains in force: repository/workflow metadata only; runner registration and job execution remain disabled.
+
+
+## GitHub session restore diagnostics — 19 December 2026
+
+- Session-restore failures now record a safe reason category (HTTP 401/403/404, refresh rejected, network timeout/unavailable, TLS error, or unclassified local error) instead of only a generic failure event.
+- No access token, refresh token, response body, or authorization header is written to Activity History.
+- Code commit: `bb5c8324eeb668b9ac297f4a69d2f7cd46334c42`.
+- **Verification pending:** build and physical-device testing are still required.
+- Private repository visibility still depends on the GitHub App's configured repository permissions and the signed-in account's access; the client requests the authenticated user's repositories and does not intentionally filter out private repositories.
