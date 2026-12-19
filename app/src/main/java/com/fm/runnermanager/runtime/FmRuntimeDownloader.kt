@@ -59,6 +59,7 @@ class FmRuntimeDownloader(
                 if (status == 416 &&
                     partial.isFile && partial.length() == expectedBytes
                 ) {
+                    if (finalDestination.exists()) finalDestination.delete()
                     check(partial.renameTo(finalDestination)) { "Cannot finalize resumed runtime archive." }
                     return finalDestination
                 }
