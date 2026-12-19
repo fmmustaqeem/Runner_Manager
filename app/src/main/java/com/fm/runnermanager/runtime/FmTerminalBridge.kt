@@ -149,7 +149,7 @@ object FmTerminalBridge {
         output.write(command)
         output.newLine()
         output.flush()
-        emit("\\$ $command")
+        emit("\$ $command")
     }
 
     /** Stop only the terminal shell; this never stops a runner or runtime. */
