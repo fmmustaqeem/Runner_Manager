@@ -215,7 +215,7 @@ class MainActivity : Activity() {
         runnerPanel.addView(githubStatusLabel!!)
         runnerPanel.addView(text("Runner status: Read-only metadata only; Start/Stop disabled", 13f, muted, false).apply { setPadding(0, dp(5), 0, 0) })
         runnerPanel.addView(Button(this).apply {
-            text = "Continue with GitHub"
+            text = "Connect GitHub"
             setOnClickListener { beginGitHubConnection() }
         }, marginParams(bottom = 6))
         runnerPanel.addView(Button(this).apply {
@@ -345,8 +345,7 @@ class MainActivity : Activity() {
     private fun accountLabels(): List<String> = accountIds().map { id ->
         val alias = preferences.getString(aliasKey(id), defaultAlias(id)) ?: defaultAlias(id)
         val login = githubLoginsBySlot[id]
-        val email = githubEmailsBySlot[id]
-        "Account " + id + " • " + (email ?: login ?: alias) + if (githubTokensBySlot.containsKey(id)) " • connected" else ""
+        "Account " + id + " • " + (login ?: alias) + if (githubTokensBySlot.containsKey(id)) " • connected" else ""
     }
 
     private fun addAccount() {
@@ -369,7 +368,7 @@ class MainActivity : Activity() {
         val id = selectedAccount
         AlertDialog.Builder(this)
             .setTitle("Disconnect and remove account?")
-            .setMessage("This clears the account's in-memory token, repository list and local label from this app. It does not revoke authorization at GitHub; revoke the app in GitHub settings if needed.")
+            .setMessage("This clears the account's encrypted saved session, in-memory token, repository list and local label from this app. It does not revoke authorization at GitHub; revoke the app in GitHub settings if needed.")
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Remove") { _, _ ->
                 githubTokensBySlot.remove(id)
@@ -407,9 +406,8 @@ class MainActivity : Activity() {
 
     private fun updateGitHubConnectionLabel() {
         val login = githubLoginsBySlot[selectedAccount]
-        val email = githubEmailsBySlot[selectedAccount]
         githubStatusLabel?.text = if (githubTokensBySlot.containsKey(selectedAccount) && login != null)
-            "GitHub connection: " + login + (email?.let { " • " + it } ?: "") + " • read-only"
+            "GitHub connection: " + login + " • read-only"
         else "GitHub connection: Not connected"
     }
 
@@ -426,7 +424,7 @@ class MainActivity : Activity() {
         githubStatusLabel?.text = "GitHub connection: Login setup required"
         AlertDialog.Builder(this)
             .setTitle("GitHub login is not configured")
-            .setMessage("This app build is missing its built-in GitHub App configuration. You do not need to enter a Client ID or password. Install a build created with the FM GitHub App Client ID configured, then tap Continue with GitHub.")
+            .setMessage("This app build is missing its built-in GitHub App configuration. You do not need to enter a Client ID or password. Install a build created with the FM GitHub App Client ID configured, then tap Connect GitHub.")
             .setPositiveButton("OK", null)
             .show()
         recordActivity("github_login_configuration_missing", "BLOCKED", slot)
@@ -441,6 +439,8 @@ class MainActivity : Activity() {
                 val device = client.requestDeviceCode()
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
+                    val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clipboard.setPrimaryClip(ClipData.newPlainText("GitHub device code", device.userCode))
                     AlertDialog.Builder(this)
                         .setTitle("Authorize GitHub account " + slot)
                         .setMessage("Open " + device.verificationUri + "\nEnter one-time code:\n" + device.userCode + "\n\nApprove only the intended GitHub account.")
@@ -492,7 +492,7 @@ class MainActivity : Activity() {
                             githubAccountSpinner?.adapter = neonAdapter(accountLabels())
                             githubAccountSpinner?.setSelection(accountIds().indexOf(selectedAccount).coerceAtLeast(0), false)
                             if (selectedAccount == slot) {
-                                githubStatusLabel?.text = "GitHub connection: " + identity.login + (identity.email?.let { " • " + it } ?: "") + " • read-only"
+                                githubStatusLabel?.text = "GitHub connection: " + identity.login + " • read-only"
                                 updateRepositorySpinner()
                             }
                             recordActivity("github_account_connected_readonly", "SUCCESS", slot)
