@@ -209,3 +209,33 @@ FM Runner Manager remains a separate Android runner-manager project. FM Home is 
 5. Preserve existing features; use additive changes and regression tests only.
 
 **Audit limitation:** This entry deliberately records only what the inspected GitHub evidence supports. No new APK, runner connection, or successful device test is claimed for this period.
+
+## GitHub Device Login recovery — 19 December 2026
+
+### Code changes on PR #10
+
+- Added encrypted persistence for an in-progress GitHub Device Flow authorization in `GitHubTokenStore`, using the existing Android Keystore AES-GCM key. The device code, user code, verification URI, expiry, and polling interval are stored as ciphertext in app-private preferences.
+- Added app-start recovery for unexpired pending authorizations. The user can reopen the verification page, copy the restored one-time code to the clipboard, resume polling, or discard the pending request.
+- Pending authorization is cleared after successful sign-in, explicit cancellation, discard, expiry, timeout, invalid client credentials, or local account removal.
+- Existing connected-session storage remains separate from pending authorization storage.
+- These are source changes only. **Compilation, unit tests, and physical-device behavior are not yet verified.**
+
+### CI trigger correction — PR #11
+
+- The Android debug workflow on `main` did not yet contain a `pull_request` trigger. A trigger added only on PR #10's feature branch cannot start that PR's workflow because GitHub evaluates the base-branch workflow definition for pull-request events.
+- Opened [PR #11](https://github.com/fmmustaqeem/Runner_Manager/pull/11) to add the pull-request trigger on `main`, retaining the existing self-hosted build/test job and read-only workflow permissions.
+- PR #11 is open and unmerged. PR #10 remains open and Draft. No PR was merged and no workflow was manually dispatched.
+
+### Release APK status clarification
+
+- The earlier signed-release workflow run #5 on 9 December 2026 is recorded above as a successful signed artifact build and certificate check.
+- That earlier artifact does **not** verify the newer GitHub login and pending-authorization changes in PR #10.
+- A fresh signed APK for PR #10 has not been built or verified. The expected output remains `app-release.apk`, with package/version/signature and configured FM certificate fingerprint checks.
+- Do not install or distribute a new APK until the current branch passes build/tests and a fresh signed artifact passes certificate verification.
+
+### Next acceptance checks
+
+1. Merge PR #11 only after review; this is required before PR #10's pull-request build trigger can run.
+2. Run Android debug build and unit tests for PR #10; record the exact run and result.
+3. Exercise Device Flow on the ZTE Android 13 device, including app process termination and restart before approval, successful approval, cancellation, expiry, and multiple account slots.
+4. Only after the above checks, request explicit approval for a fresh signed release build. Keep the existing installed app and its data intact during any later upgrade test.
