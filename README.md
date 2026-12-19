@@ -314,3 +314,13 @@ FM Runner Manager remains a separate Android runner-manager project. FM Home is 
 - This change is read-only. It does not add repository writes, workflow dispatch, runner registration, or Start/Stop controls.
 - Verification pending: Android CI build, then on-device re-login/refresh and confirmation that a private repository selected in the FM Ecosystem Reader installation appears.
 - Important: DroidRunner's source repository carries GPL-2.0. This FM change reproduces the installation-based API behavior independently; no DroidRunner source file was copied. Any future direct code reuse must preserve applicable licence and attribution requirements.
+
+## FM Runtime + Terminal Bridge — 19 December 2026
+
+- Created isolated branch `feat/fm-runtime-terminal-bridge` from the current GitHub read-only feature branch.
+- Audited DroidRunner's runtime installer, signed manifest verification, resumable download, safe tar extraction, rollback activation, ARM64 PRoot build, terminal session, and runner-service separation.
+- Added `docs/RUNTIME-TERMINAL-BRIDGE-PLAN.md` defining the FM Ubuntu ARM64 runtime, persistent terminal session, and app-private FM Bridge architecture.
+- **Foundation only:** runtime/terminal implementation is not integrated yet. No PRoot binary, Ubuntu rootfs, runtime manifest, terminal service, or FM Bridge has been added. No APK has been built or device-tested for this feature.
+- Runtime and terminal source reuse must comply with DroidRunner's GPL-2.0 licence and retain required third-party notices/source.
+- GitHub repository access remains read-only. Runtime/terminal local shell functionality is a separate workstream; no runner registration or workflow dispatch is enabled.
+- PR #10 remains Draft and unmerged; runtime/terminal work is isolated on this branch.
