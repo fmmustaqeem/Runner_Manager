@@ -9,6 +9,9 @@ val configuredGitHubClientId = providers.gradleProperty("githubAppClientId")
 val configuredRuntimePublicKey = providers.gradleProperty("fmRuntimeSigningPublicKey")
     .orElse(providers.environmentVariable("FM_RUNTIME_SIGNING_PUBLIC_KEY"))
     .getOrElse("")
+val runtimeManifestUrl = providers.gradleProperty("fmRuntimeManifestUrl").orElse(providers.environmentVariable("FM_RUNTIME_MANIFEST_URL")).getOrElse("")
+val runtimeSignatureUrl = providers.gradleProperty("fmRuntimeSignatureUrl").orElse(providers.environmentVariable("FM_RUNTIME_SIGNATURE_URL")).getOrElse("")
+val runtimeArchiveUrl = providers.gradleProperty("fmRuntimeArchiveUrl").orElse(providers.environmentVariable("FM_RUNTIME_ARCHIVE_URL")).getOrElse("")
 
 // Release credentials are supplied only by the build environment. Never commit a keystore.
 val releaseStorePath = providers.environmentVariable("FM_RELEASE_STORE_FILE").orNull
@@ -49,6 +52,10 @@ android {
         val escapedRuntimePublicKey = configuredRuntimePublicKey
             .replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n")
         buildConfigField("String", "FM_RUNTIME_SIGNING_PUBLIC_KEY", "\"$escapedRuntimePublicKey\"")
+        fun escapeBuildConfig(value: String) = value.replace("\\", "\\\\").replace("\"", "\\\"")
+        buildConfigField("String", "FM_RUNTIME_MANIFEST_URL", "\"${escapeBuildConfig(runtimeManifestUrl)}\"")
+        buildConfigField("String", "FM_RUNTIME_SIGNATURE_URL", "\"${escapeBuildConfig(runtimeSignatureUrl)}\"")
+        buildConfigField("String", "FM_RUNTIME_ARCHIVE_URL", "\"${escapeBuildConfig(runtimeArchiveUrl)}\"")
     }
 
     signingConfigs {
