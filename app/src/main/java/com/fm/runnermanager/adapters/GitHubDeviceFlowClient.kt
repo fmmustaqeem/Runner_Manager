@@ -156,12 +156,14 @@ class GitHubDeviceFlowClient(
     }
 
     /** Lists repositories visible to the authorized identity; paginated to a bounded maximum. */
-    fun repositories(accessToken: String, maxPages: Int = 5): List<Repository> {
+    fun repositories(accessToken: String, maxPages: Int = 10): List<Repository> {
         require(maxPages in 1..10) { "maxPages must be between 1 and 10" }
         val result = mutableListOf<Repository>()
         for (page in 1..maxPages) {
+            // Request every visibility and all supported user affiliations explicitly.
+            // GitHub's user-repositories endpoint returns only repositories the token can see.
             val array = getArray(
-                "https://api.github.com/user/repos?per_page=100&page=$page&sort=updated",
+                "https://api.github.com/user/repos?visibility=all&affiliation=owner,collaborator,organization_member&per_page=100&page=$page&sort=updated",
                 accessToken
             )
             for (i in 0 until array.length()) {
