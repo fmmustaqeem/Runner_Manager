@@ -185,3 +185,27 @@ A milestone is complete only after its acceptance test passes and the evidence i
 - This supersedes the earlier statement above that signed APK verification was still pending: **CI signed-APK verification is now passed.**
 - **Still pending on the physical ZTE device:** download the artifact, install it as an in-place update over the existing Runner Manager app (do not uninstall or clear data), then verify app launch, preserved local history/settings, and installed version. Until this real-device test passes, data-preserving upgradeability remains **NOT VERIFIED**.
 - Next step: perform the controlled in-place update only after confirming the artifact is the expected APK and the existing app remains installed. Then proceed to M2 runtime architecture; do not start runner registration or job execution yet.
+
+---
+
+## FM Runner Manager progress ledger — 15–19 December 2026
+
+### Audit result
+
+- The latest README commit identified in the inspected history is dated 9 December 2026, before this reporting window.
+- No new implementation commit or current device-level verification for 15–19 December was established in the evidence reviewed for this update.
+- This is an evidence gap, not proof that no local work occurred.
+
+### Integration boundaries
+
+FM Runner Manager remains a separate Android runner-manager project. FM Home is the intended control plane; DroidRunner is a separate Android worker/runtime project. Do not describe FM Home UI work in DroidRunner as an already integrated or released FM Runner Manager feature.
+
+### Next steps
+
+1. Inspect the current default-branch code and open PRs before recording additional implementation claims.
+2. Verify the GitHub App authorization path separately from self-hosted Runner registration.
+3. Confirm signing-safe release artifact generation and verify the signed APK certificate before any migration.
+4. Test the app on the target Android device and record the exact version/build and sanitized diagnostics.
+5. Preserve existing features; use additive changes and regression tests only.
+
+**Audit limitation:** This entry deliberately records only what the inspected GitHub evidence supports. No new APK, runner connection, or successful device test is claimed for this period.
