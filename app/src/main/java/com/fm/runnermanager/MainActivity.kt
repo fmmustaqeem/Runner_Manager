@@ -84,6 +84,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         renderDashboard()
         restoreGitHubAccounts()
+        restorePendingDeviceAuthorizations()
         refreshMetrics()
         handler.postDelayed(refreshTask, 3000L)
     }
@@ -372,6 +373,7 @@ class MainActivity : Activity() {
             .setPositiveButton("Remove") { _, _ ->
                 githubTokensBySlot.remove(id)
                 githubTokenStore.clear(id)
+                githubTokenStore.clearPending(id)
                 githubReposBySlot.remove(id)
                 githubClientIds.remove(id)
                 githubLoginsBySlot.remove(id)
@@ -435,6 +437,13 @@ class MainActivity : Activity() {
             try {
                 val client = GitHubDeviceFlowClient(clientId)
                 val device = client.requestDeviceCode()
+                githubTokenStore.putPending(slot, GitHubTokenStore.PendingDeviceAuth(
+                    deviceCode = device.deviceCode,
+                    userCode = device.userCode,
+                    verificationUri = device.verificationUri,
+                    expiresAtMillis = System.currentTimeMillis() + device.expiresInSeconds.coerceAtLeast(1L) * 1000L,
+                    intervalSeconds = device.intervalSeconds
+                ))
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -448,6 +457,7 @@ class MainActivity : Activity() {
                         }
                         .setNeutralButton("I've opened it") { _, _ -> pollDeviceFlow(client, device.deviceCode, device.expiresInSeconds, device.intervalSeconds, slot) }
                         .setNegativeButton("Cancel") { _, _ ->
+                            githubTokenStore.clearPending(slot)
                             githubStatusLabel?.text = "GitHub connection: Authorization cancelled"
                             recordActivity("github_device_authorization_cancelled", "CANCELLED", slot)
                         }.show()
@@ -478,6 +488,7 @@ class MainActivity : Activity() {
                         val repos = client.repositories(token)
                         runOnUiThread {
                             if (isFinishing || isDestroyed) return@runOnUiThread
+                            githubTokenStore.clearPending(slot)
                             githubTokensBySlot[slot] = token
                             githubTokenStore.put(slot, GitHubTokenStore.Tokens(
                                 accessToken = token,
@@ -501,12 +512,19 @@ class MainActivity : Activity() {
                     when (result.error) {
                         "authorization_pending" -> Unit
                         "slow_down" -> interval += 5L
-                        "expired_token" -> throw IllegalStateException("Device code expired")
-                        "access_denied" -> throw IllegalStateException("Authorization denied")
+                        "expired_token" -> {
+                            githubTokenStore.clearPending(slot)
+                            throw IllegalStateException("Device code expired")
+                        }
+                        "access_denied" -> {
+                            githubTokenStore.clearPending(slot)
+                            throw IllegalStateException("Authorization denied")
+                        }
                         "incorrect_client_credentials" -> throw IllegalStateException("Invalid Client ID")
                     }
                     if (result.intervalSeconds != null) interval = maxOf(interval, result.intervalSeconds)
                 }
+                githubTokenStore.clearPending(slot)
                 throw IllegalStateException("Device authorization timed out")
             } catch (_: InterruptedException) {
                 Thread.currentThread().interrupt()
@@ -518,6 +536,39 @@ class MainActivity : Activity() {
                     recordActivity("github_device_authorization_failed", "FAILED", slot)
                     logAudit("github_device_authorization_failed")
                 }
+            }
+        }
+    }
+
+    /** Restore an unexpired, encrypted device authorization after process/app restart. */
+    private fun restorePendingDeviceAuthorizations() {
+        val clientId = BuildConfig.GITHUB_APP_CLIENT_ID.trim()
+        if (clientId.isBlank()) return
+        for (slot in accountIds()) {
+            val pending = githubTokenStore.getPending(slot) ?: continue
+            githubClientIds[slot] = clientId
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (selectedAccount == slot) githubStatusLabel?.text = "GitHub connection: Authorization pending"
+                AlertDialog.Builder(this)
+                    .setTitle("Resume GitHub authorization • Account " + slot)
+                    .setMessage("A previous GitHub device authorization is still valid. Open " +
+                        pending.verificationUri + "\nEnter the saved one-time code:\n" + pending.userCode +
+                        "\n\nThe code is restored from encrypted local storage. Approve only the intended GitHub account.")
+                    .setPositiveButton("Open page & resume") { _, _ ->
+                        try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(pending.verificationUri))) } catch (_: Exception) { }
+                        val remaining = ((pending.expiresAtMillis - System.currentTimeMillis()) / 1000L).coerceAtLeast(1L)
+                        pollDeviceFlow(GitHubDeviceFlowClient(clientId), pending.deviceCode, remaining, pending.intervalSeconds, slot)
+                    }
+                    .setNeutralButton("I've opened it") { _, _ ->
+                        val remaining = ((pending.expiresAtMillis - System.currentTimeMillis()) / 1000L).coerceAtLeast(1L)
+                        pollDeviceFlow(GitHubDeviceFlowClient(clientId), pending.deviceCode, remaining, pending.intervalSeconds, slot)
+                    }
+                    .setNegativeButton("Discard") { _, _ ->
+                        githubTokenStore.clearPending(slot)
+                        if (selectedAccount == slot) githubStatusLabel?.text = "GitHub connection: Not connected"
+                    }
+                    .show()
             }
         }
     }
