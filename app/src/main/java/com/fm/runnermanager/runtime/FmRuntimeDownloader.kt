@@ -95,8 +95,8 @@ class FmRuntimeDownloader(
                     "Runtime download is incomplete; partial data has been retained for resume."
                 }
                 if (finalDestination.exists()) finalDestination.delete()
-                check(partial.renameTo(destination)) { "Cannot finalize runtime archive." }
-                return destination
+                check(partial.renameTo(finalDestination)) { "Cannot finalize runtime archive." }
+                return finalDestination
             } finally {
                 connection.disconnect()
             }
