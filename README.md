@@ -275,3 +275,13 @@ FM Runner Manager remains a separate Android runner-manager project. FM Home is 
 - Corrected the capability description: repository/workflow metadata methods exist as a read-only adapter; the on-device runner runtime and GitHub runner registration are still not implemented.
 - Code commit: `cdd8b0bf85f926db295144da23714cc892251b86`.
 - Status: committed to the PR #10 draft branch; Android build and device verification pending.
+
+
+## Read-only audit log controls — 19 December 2026
+
+- Added **Copy** and **Export / Share** actions to the Local Security Audit Log dialog.
+- Copy places the current audit entries on the Android clipboard; Export / Share opens the Android share chooser with the audit text.
+- The audit log remains local to the device. These controls do not grant GitHub write access, change repository permissions, register a runner, or execute workflows.
+- Code commit: `4ec3cc5bb458bad05f998c8abf826b5920c281e4`.
+- **Verification pending:** Android build, unit/build checks, and physical-device testing have not yet been run for this commit.
+- Read-only scope remains in force: repository/workflow metadata only; runner registration and job execution remain disabled.
