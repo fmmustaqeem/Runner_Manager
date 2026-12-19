@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
-if [[ $# -ne 4 ]]; then
-  echo "Usage: $0 <version> <ubuntu-arm64.tar.gz> <ec-private-key.pem> <max-extracted-bytes>" >&2
+if [[ $# -ne 5 ]]; then
+  echo "Usage: $0 <version> <version-code> <ubuntu-arm64.tar.gz> <ec-private-key.pem> <max-extracted-bytes>" >&2
   exit 2
 fi
 version="$1"
-archive="$2"
-private_key="$3"
-max_extracted="$4"
+version_code="$2"
+archive="$3"
+private_key="$4"
+max_extracted="$5"
 [[ "$version" =~ ^[0-9A-Za-z][0-9A-Za-z._+-]{0,63}$ ]] || { echo "Invalid runtime version." >&2; exit 2; }
+[[ "$version_code" =~ ^[0-9]+$ ]] && (( version_code > 0 )) || { echo "Invalid version code." >&2; exit 2; }
 [[ -s "$archive" ]] || { echo "Runtime archive is missing or empty." >&2; exit 2; }
 [[ -s "$private_key" ]] || { echo "Signing key is missing or empty." >&2; exit 2; }
 [[ "$max_extracted" =~ ^[0-9]+$ ]] || { echo "Invalid extracted-size limit." >&2; exit 2; }
@@ -20,6 +22,7 @@ signature="$archive.manifest.sig.b64"
 umask 077
 {
   printf 'version=%s\n' "$version"
+  printf 'versionCode=%s\n' "$version_code"
   printf 'architecture=aarch64\n'
   printf 'sha256=%s\n' "$archive_sha256"
   printf 'sizeBytes=%s\n' "$archive_bytes"
