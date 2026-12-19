@@ -1025,10 +1025,21 @@ class MainActivity : Activity() {
             "Internal storage free: " + formatBytes(dataStats.availableBytes) + " / " + formatBytes(dataStats.totalBytes) + "\n" +
             "System-reported available RAM: " + formatBytes(memory.availMem) + " / " + formatBytes(memory.totalMem) + "\n" +
             "Battery: " + (if (percent < 0) "Unavailable" else percent.toString() + "%") + " • " + (if (charging) "Charging" else "Not charging") + "\n" +
-            "GitHub connection: Not configured\n" +
-            "Runner registration: Not configured\n" +
-            "Repository/job adapter: Not implemented\n" +
+            "GitHub connection: " + diagnosticsGitHubStatus() + "\n" +
+            "Runner registration: Not implemented (not registered)\n" +
+            "Repository/workflow metadata adapter: Implemented (read-only; runtime not included)\n" +
             "FM Commerce PHP Lint result: " + (preferences.getString("php_lint_status", "UNVERIFIED") ?: "UNVERIFIED")
+    }
+
+    private fun diagnosticsGitHubStatus(): String {
+        val login = githubLoginsBySlot[selectedAccount]
+        val activeToken = githubTokensBySlot[selectedAccount]
+        val savedSession = githubTokenStore.get(selectedAccount)
+        return when {
+            !activeToken.isNullOrBlank() && !login.isNullOrBlank() -> "Connected as " + login + " (read-only)"
+            savedSession != null -> "Saved session found; validating / restoring"
+            else -> "Not connected"
+        }
     }
 
     private fun section(parent: LinearLayout, title: String) {
