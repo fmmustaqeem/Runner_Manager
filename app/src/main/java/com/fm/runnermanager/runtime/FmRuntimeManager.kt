@@ -28,7 +28,7 @@ class FmRuntimeManager(
         onComplete: (Result<FmRuntimeInstaller.InstallResult>) -> Unit,
     ) {
         executor.execute {
-            val result = runCatching {
+            val result = synchronized(INSTALL_LOCK) { runCatching {
                 require(publicKeyPem.isNotBlank()) { "FM runtime public signing key is not configured in this build." }
                 require(manifestUrl.isNotBlank() && signatureUrl.isNotBlank() && archiveUrl.isNotBlank()) {
                     "FM runtime release URLs are not configured in this build."
@@ -49,7 +49,7 @@ class FmRuntimeManager(
                 }
                 onProgress("Checking archive hash and installing runtime…")
                 installer.install(archive, manifestBytes, signature)
-            }
+            } }
             onComplete(result)
         }
     }
@@ -101,5 +101,9 @@ class FmRuntimeManager(
                 connection.disconnect()
             }
         }
+    }
+
+    companion object {
+        private val INSTALL_LOCK = Any()
     }
 }
