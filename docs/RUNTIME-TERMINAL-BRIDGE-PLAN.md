@@ -10,7 +10,7 @@ Target device baseline: Android 13 / API 33 / arm64-v8a (ZTE Z2352N, Unisoc T820
 
 ### 1. Runtime manager
 
-- Ship an ARM64 PRoot executable and its loaders as Android native libraries in `jniLibs/arm64-v8a`; Android cannot reliably execute binaries extracted into ordinary app-private data on modern releases.
+- Ship an ARM64 PRoot executable and its 64-bit loader as Android native libraries in `jniLibs/arm64-v8a`; Android cannot reliably execute binaries extracted into ordinary app-private data on modern releases. The 32-bit guest loader is optional and only needed if armhf guest binaries are to be supported.
 - Install a data-only Ubuntu 24.04 ARM64 rootfs and pinned runtime tools under app-private `filesDir`, never `cacheDir`.
 - Verify a signed ECDSA P-256 manifest and SHA-256 archive hash before extraction. The signing private key belongs only in protected release infrastructure; only the public key is compiled into the APK.
 - Download with resume support, validate free storage before transfer, extract to a staging directory, validate required files, and atomically activate while retaining a recoverable previous runtime.
@@ -43,10 +43,17 @@ The user has explicitly approved PRoot inclusion with its applicable GPL obligat
 1. **Foundation — PASS (source only):** architecture documented; isolated feature branch created; no APK claim.
 2. **Runtime core — IMPLEMENTED, TESTS PENDING:** signed manifest verification, HTTPS resumable download, storage preflight, safe tar extraction, payload validation, staging, activation, and rollback manager added. Unit/device failure-injection tests remain.
 3. **FM Terminal / Bridge — UI WIRED, RUNTIME PENDING:** process-scoped line-mode Bash bridge and Dashboard controls added. A working rootfs and native PRoot payload are required before shell execution can be verified.
-4. **Native runtime — NOT STARTED:** pin PRoot and talloc source, add license/source inventory, build ARM64 executable and loaders, and package them under `jniLibs/arm64-v8a`.
+4. **Native runtime — NOT STARTED:** pin PRoot and talloc source, add license/source inventory, build the ARM64 executable and 64-bit loader, optionally build the armhf loader, and package verified outputs under `jniLibs/arm64-v8a`.
 5. **Ubuntu rootfs — NOT STARTED:** build a minimal Ubuntu 24.04 ARM64 rootfs, inventory package licenses, create archive, hash it, and sign its manifest.
 6. **Build integration — PENDING:** configure public key and HTTPS release URLs, build the app, and publish corresponding source and notices with the runtime.
 7. **Device verification — PENDING:** test cold install, reboot, app switch, screen off/on, low storage, interrupted download, update/rollback, terminal commands, and process cleanup on the ZTE device.
+
+## Code-review corrections — 19 December 2026
+
+- Runtime extraction now enforces the signed maximum across the entire archive, not just each individual file; manifest and detached-signature response sizes are also bounded.
+- The architecture-rejection test now signs the altered ARMv7 manifest with the fixture key, so it reaches the intended architecture validation rather than failing early on signature verification.
+- FM Terminal no longer requires the optional 32-bit guest loader to start an ARM64-only Ubuntu shell. If the optional loader is packaged, the bridge exposes it to PRoot; otherwise 32-bit guest binaries remain unsupported.
+- These are source-level corrections. CI and device verification remain pending.
 
 ## Current verification status
 
