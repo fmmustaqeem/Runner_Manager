@@ -12,7 +12,7 @@
 - Android version/API, supported ABI, internal storage, available RAM, and external-storage-state diagnostics.
 - Copy diagnostics report to clipboard by explicit user action.
 - Local metadata-only audit log for account-label changes and report copies.
-- GitHub App Device Flow and read-only metadata are available in the current code; tokens remain in memory only. No package installation, runner registration, workflow dispatch, or runner Start/Stop is implemented.
+- GitHub App Device Flow, per-account Android Keystore AES-GCM token storage, token refresh, identity lookup, and read-only repository/workflow/runner metadata are implemented on the current feature branch. Installation-scoped repository discovery is under verification. No package installation, runner registration, workflow dispatch, or runner Start/Stop is implemented.
 
 ## Purpose
 
@@ -209,3 +209,108 @@ FM Runner Manager remains a separate Android runner-manager project. FM Home is 
 5. Preserve existing features; use additive changes and regression tests only.
 
 **Audit limitation:** This entry deliberately records only what the inspected GitHub evidence supports. No new APK, runner connection, or successful device test is claimed for this period.
+
+## GitHub Device Login recovery — 19 December 2026
+
+### Code changes on PR #10
+
+- Added encrypted persistence for an in-progress GitHub Device Flow authorization in `GitHubTokenStore`, using the existing Android Keystore AES-GCM key. The device code, user code, verification URI, expiry, and polling interval are stored as ciphertext in app-private preferences.
+- Added app-start recovery for unexpired pending authorizations. The user can reopen the verification page, copy the restored one-time code to the clipboard, resume polling, or discard the pending request.
+- Pending authorization is cleared after successful sign-in, explicit cancellation, discard, expiry, timeout, invalid client credentials, or local account removal.
+- Existing connected-session storage remains separate from pending authorization storage.
+- These are source changes only. **Compilation, unit tests, and physical-device behavior are not yet verified.**
+
+### CI trigger correction — PR #11
+
+- The Android debug workflow on `main` did not yet contain a `pull_request` trigger. A trigger added only on PR #10's feature branch cannot start that PR's workflow because GitHub evaluates the base-branch workflow definition for pull-request events.
+- Opened [PR #11](https://github.com/fmmustaqeem/Runner_Manager/pull/11) to add the pull-request trigger on `main`, retaining the existing self-hosted build/test job and read-only workflow permissions.
+- PR #11 is open and unmerged. PR #10 remains open and Draft. No PR was merged and no workflow was manually dispatched.
+
+### Release APK status clarification
+
+- The earlier signed-release workflow run #5 on 9 December 2026 is recorded above as a successful signed artifact build and certificate check.
+- That earlier artifact does **not** verify the newer GitHub login and pending-authorization changes in PR #10.
+- A fresh signed APK for PR #10 has not been built or verified. The expected output remains `app-release.apk`, with package/version/signature and configured FM certificate fingerprint checks.
+- Do not install or distribute a new APK until the current branch passes build/tests and a fresh signed artifact passes certificate verification.
+
+### Next acceptance checks
+
+1. Merge PR #11 only after review; this is required before PR #10's pull-request build trigger can run.
+2. Run Android debug build and unit tests for PR #10; record the exact run and result.
+3. Exercise Device Flow on the ZTE Android 13 device, including app process termination and restart before approval, successful approval, cancellation, expiry, and multiple account slots.
+4. Only after the above checks, request explicit approval for a fresh signed release build. Keep the existing installed app and its data intact during any later upgrade test.
+
+
+## CI verification update — 19 December 2026
+
+- **Debug CI: PASS** — [Android Debug Build run #85](https://github.com/fmmustaqeem/Runner_Manager/actions/runs/50459561283), PR #10 head commit `f9e4897daf5fe58e1c83a7c1d6dc5622845b05f3`.
+- The self-hosted ARM64 runner completed Android SDK setup, verified ARM64 build-tools installation, `:app:assembleDebug`, and artifact upload successfully.
+- Gradle reported `BUILD SUCCESSFUL`. The configured `FM_GITHUB_APP_CLIENT_ID` was present in the build environment; the workflow variable mapping is now aligned.
+- **Unit-test limitation:** Gradle reported `:app:testDebugUnitTest NO-SOURCE`. The task completed successfully, but this means there are currently no debug unit-test source files to execute; it is not evidence that login behavior has unit-test coverage.
+- Debug artifact: `fm-runner-manager-debug-apk`; artifact ID `17308369249`; 882,517 bytes; SHA-256 `8182994ced0537cc03346a39cc5babf8569783a3ad561055a3b91debab2fc90c`; expires 26 December 2026.
+- **Not verified:** installation on the ZTE device, GitHub Device Flow end-to-end, app restart recovery, encrypted token restore, or signed release build for this commit.
+- **PR #11 correction:** PR #11 was merged on 19 December 2026 (merge commit `66ad7bd013dcec41c56339acfc031f87c6cfb32c`). The earlier statement in the section above that PR #11 was open and unmerged was accurate when written but is now superseded.
+- PR #10 remains Draft and unmerged pending review and device-level acceptance. Do not treat this debug artifact as a signed release APK.
+
+
+## GitHub login validation tests — 19 December 2026
+
+- **PR #10 Debug CI run #93: PASS** — [workflow run](https://github.com/fmmustaqeem/Runner_Manager/actions/runs/50487656044), source commit `40cbeaa28ca5208662dbe442e3f63c1b1879c767`.
+- Added `GitHubInputValidationTest` with five JVM test cases covering configured/blank Client IDs, CR/LF rejection, safe repository path parts, and traversal/URL-injection rejection.
+- Verified in job logs: `:app:testDebugUnitTest` executed (not `NO-SOURCE`) and Gradle reported `BUILD SUCCESSFUL`.
+- Debug artifact is not a release APK: `fm-runner-manager-debug-apk`, artifact ID `17312796545`, SHA-256 `75b17db9b3d4e019ace9d89bf57c1dacc8c59191a17ab4d03f1adb2b60104315`, expires 26 December 2026.
+- **Signed release still pending:** the signed workflow is configured to output `app-release.apk` and verify package/version/signature plus `FM_EXPECTED_CERT_SHA256`. No new signed artifact is claimed by this entry.
+
+## UI contrast correction — 19 December 2026
+
+- Fixed the Power & Job Policy dropdowns (Minimum battery, Maximum thermal policy, and Minimum free storage) to use the shared high-contrast neon adapter.
+- The selected value and dropdown rows now use the app's readable cyan-on-navy styling instead of Android's default dark text that was difficult to read in Dark Mode.
+- Code commit: `08ff7347ba5f5c48c08cef97986d99367ab39eb5`.
+- Status: code change committed to the GitHub Device Flow draft branch; Android build and physical-device visual verification are still pending.
+
+## Diagnostics status accuracy — 19 December 2026
+
+- Replaced the hard-coded `GitHub connection: Not configured` diagnostics value with a live status derived from the selected account's in-memory authenticated identity and encrypted saved session.
+- Diagnostics now distinguishes an active read-only GitHub session, a saved session awaiting validation/restoration, and a disconnected account.
+- Corrected the capability description: repository/workflow metadata methods exist as a read-only adapter; the on-device runner runtime and GitHub runner registration are still not implemented.
+- Code commit: `cdd8b0bf85f926db295144da23714cc892251b86`.
+- Status: committed to the PR #10 draft branch; Android build and device verification pending.
+
+
+## Read-only audit log controls — 19 December 2026
+
+- Added **Copy** and **Export / Share** actions to the Local Security Audit Log dialog.
+- Copy places the current audit entries on the Android clipboard; Export / Share opens the Android share chooser with the audit text.
+- The audit log remains local to the device. These controls do not grant GitHub write access, change repository permissions, register a runner, or execute workflows.
+- Code commit: `4ec3cc5bb458bad05f998c8abf826b5920c281e4`.
+- **Verification pending:** Android build, unit/build checks, and physical-device testing have not yet been run for this commit.
+- Read-only scope remains in force: repository/workflow metadata only; runner registration and job execution remain disabled.
+
+
+## GitHub session restore diagnostics — 19 December 2026
+
+- Session-restore failures now record a safe reason category (HTTP 401/403/404, refresh rejected, network timeout/unavailable, TLS error, or unclassified local error) instead of only a generic failure event.
+- No access token, refresh token, response body, or authorization header is written to Activity History.
+- Code commit: `bb5c8324eeb668b9ac297f4a69d2f7cd46334c42`.
+- **Verification pending:** build and physical-device testing are still required.
+- Private repository visibility still depends on the GitHub App's configured repository permissions and the signed-in account's access; the client requests the authenticated user's repositories and does not intentionally filter out private repositories.
+
+
+## Public and private repository discovery hardening — 19 December 2026
+
+- Updated the read-only repository request to explicitly ask for `visibility=all` and the `owner,collaborator,organization_member` affiliations.
+- Increased the bounded repository pagination default from 5 pages (up to 500 entries) to 10 pages (up to 1,000 entries).
+- The API still returns only repositories visible to the authenticated GitHub token. This client-side change cannot grant access to a private repository that the account or GitHub App authorization cannot see.
+- **Verification pending:** Android build, API response inspection on the user's account, and physical-device confirmation are still required. Do not mark private-repository access fixed until a known private repository appears in the app.
+- Read-only scope remains unchanged; no write endpoints, runner registration, or job execution were added.
+
+## DroidRunner-style GitHub App repository discovery — 19 December 2026
+
+- Audited the GitHub account/repository flow in both `fmmustaqeem/DroidRunner` and this repository.
+- Root cause identified: FM previously called `GET /user/repos`; DroidRunner instead enumerates `GET /user/installations` and then reads `GET /user/installations/{installation_id}/repositories` for each installation.
+- FM's repository discovery now follows the installation-scoped API sequence. This is intended to show the repositories actually granted to the FM GitHub App, including private repositories selected in that installation.
+- Results are deduplicated by `owner/name`; installation and repository pagination are bounded to 10 pages of 100 items each.
+- Existing per-account encrypted access/refresh token storage and account identity verification remain in place. Repository discovery still runs with the selected account's token.
+- This change is read-only. It does not add repository writes, workflow dispatch, runner registration, or Start/Stop controls.
+- Verification pending: Android CI build, then on-device re-login/refresh and confirmation that a private repository selected in the FM Ecosystem Reader installation appears.
+- Important: DroidRunner's source repository carries GPL-2.0. This FM change reproduces the installation-based API behavior independently; no DroidRunner source file was copied. Any future direct code reuse must preserve applicable licence and attribution requirements.

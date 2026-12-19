@@ -31,6 +31,7 @@ import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import com.fm.runnermanager.adapters.GitHubDeviceFlowClient
+import com.fm.runnermanager.security.GitHubTokenStore
 import java.util.concurrent.Executors
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -48,6 +49,8 @@ class MainActivity : Activity() {
     private val auditPreferences by lazy { getSharedPreferences("local_audit_metadata", MODE_PRIVATE) }
     private val historyPreferences by lazy { getSharedPreferences("local_activity_history", MODE_PRIVATE) }
     private val policyPreferences by lazy { getSharedPreferences("local_runner_policy", MODE_PRIVATE) }
+    private val githubTokenStore by lazy { GitHubTokenStore(this) }
+    private val githubTokenRefreshLock = Any()
     private val handler = Handler(Looper.getMainLooper())
     private var cpuLabel: TextView? = null
     private var ramLabel: TextView? = null
@@ -80,6 +83,8 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         renderDashboard()
+        restoreGitHubAccounts()
+        restorePendingDeviceAuthorizations()
         refreshMetrics()
         handler.postDelayed(refreshTask, 3000L)
     }
@@ -210,7 +215,7 @@ class MainActivity : Activity() {
         runnerPanel.addView(githubStatusLabel!!)
         runnerPanel.addView(text("Runner status: Read-only metadata only; Start/Stop disabled", 13f, muted, false).apply { setPadding(0, dp(5), 0, 0) })
         runnerPanel.addView(Button(this).apply {
-            text = "Connect GitHub (read-only)"
+            text = "Connect GitHub"
             setOnClickListener { beginGitHubConnection() }
         }, marginParams(bottom = 6))
         runnerPanel.addView(Button(this).apply {
@@ -273,7 +278,7 @@ class MainActivity : Activity() {
             text = "Refresh device metrics"
             setOnClickListener { refreshMetrics(); Toast.makeText(this@MainActivity, "Device metrics refreshed.", Toast.LENGTH_SHORT).show() }
         })
-        root.addView(text("Safety: access token memory-only • no credentials logged • no packages installed • runner controls disabled",
+        root.addView(text("Safety: GitHub tokens encrypted with Android Keystore • no credentials logged • no packages installed • runner controls disabled",
             12f, muted, false).apply { setPadding(0, dp(10), 0, 0) })
         styleTree(root)
     }
@@ -363,10 +368,12 @@ class MainActivity : Activity() {
         val id = selectedAccount
         AlertDialog.Builder(this)
             .setTitle("Disconnect and remove account?")
-            .setMessage("This clears the account's in-memory token, repository list and local label from this app. It does not revoke authorization at GitHub; revoke the app in GitHub settings if needed.")
+            .setMessage("This clears the account's encrypted saved session, in-memory token, repository list and local label from this app. It does not revoke authorization at GitHub; revoke the app in GitHub settings if needed.")
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Remove") { _, _ ->
                 githubTokensBySlot.remove(id)
+                githubTokenStore.clear(id)
+                githubTokenStore.clearPending(id)
                 githubReposBySlot.remove(id)
                 githubClientIds.remove(id)
                 githubLoginsBySlot.remove(id)
@@ -414,26 +421,14 @@ class MainActivity : Activity() {
             return
         }
 
-        // Developer fallback only: production/public builds should configure the ID at build time.
-        val input = EditText(this).apply {
-            hint = "Client ID (developer setup only)"
-            inputType = InputType.TYPE_CLASS_TEXT
-            setText(githubClientIds[slot].orEmpty())
-        }
+        githubStatusLabel?.text = "GitHub connection: Login setup required"
         AlertDialog.Builder(this)
-            .setTitle("GitHub App setup required")
-            .setMessage("This build has no GitHub App Client ID configured. Set GITHUB_APP_CLIENT_ID in the build environment. For local developer testing only, you may enter a public Client ID here. Never enter a password, PAT, client secret, or runner token.")
-            .setView(input)
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Continue") { _, _ ->
-                val clientId = input.text.toString().trim()
-                if (clientId.isBlank()) {
-                    Toast.makeText(this, "Configure the GitHub App Client ID in this build.", Toast.LENGTH_LONG).show()
-                } else {
-                    githubClientIds[slot] = clientId
-                    startDeviceFlow(slot, clientId)
-                }
-            }.show()
+            .setTitle("GitHub login is not configured")
+            .setMessage("This app build is missing its built-in GitHub App configuration. You do not need to enter a Client ID or password. Install a build created with the FM GitHub App Client ID configured, then tap Connect GitHub.")
+            .setPositiveButton("OK", null)
+            .show()
+        recordActivity("github_login_configuration_missing", "BLOCKED", slot)
+        logAudit("github_login_configuration_missing")
     }
 
     private fun startDeviceFlow(slot: Int, clientId: String) {
@@ -442,8 +437,17 @@ class MainActivity : Activity() {
             try {
                 val client = GitHubDeviceFlowClient(clientId)
                 val device = client.requestDeviceCode()
+                githubTokenStore.putPending(slot, GitHubTokenStore.PendingDeviceAuth(
+                    deviceCode = device.deviceCode,
+                    userCode = device.userCode,
+                    verificationUri = device.verificationUri,
+                    expiresAtMillis = System.currentTimeMillis() + device.expiresInSeconds.coerceAtLeast(1L) * 1000L,
+                    intervalSeconds = device.intervalSeconds
+                ))
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
+                    val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clipboard.setPrimaryClip(ClipData.newPlainText("GitHub device code", device.userCode))
                     AlertDialog.Builder(this)
                         .setTitle("Authorize GitHub account " + slot)
                         .setMessage("Open " + device.verificationUri + "\nEnter one-time code:\n" + device.userCode + "\n\nApprove only the intended GitHub account.")
@@ -453,6 +457,7 @@ class MainActivity : Activity() {
                         }
                         .setNeutralButton("I've opened it") { _, _ -> pollDeviceFlow(client, device.deviceCode, device.expiresInSeconds, device.intervalSeconds, slot) }
                         .setNegativeButton("Cancel") { _, _ ->
+                            githubTokenStore.clearPending(slot)
                             githubStatusLabel?.text = "GitHub connection: Authorization cancelled"
                             recordActivity("github_device_authorization_cancelled", "CANCELLED", slot)
                         }.show()
@@ -483,7 +488,13 @@ class MainActivity : Activity() {
                         val repos = client.repositories(token)
                         runOnUiThread {
                             if (isFinishing || isDestroyed) return@runOnUiThread
+                            githubTokenStore.clearPending(slot)
                             githubTokensBySlot[slot] = token
+                            githubTokenStore.put(slot, GitHubTokenStore.Tokens(
+                                accessToken = token,
+                                refreshToken = result.refreshToken,
+                                expiresAtMillis = result.expiresInSeconds?.let { System.currentTimeMillis() + it * 1000L }
+                            ))
                             githubReposBySlot[slot] = repos
                             githubLoginsBySlot[slot] = identity.login
                             githubAccountSpinner?.adapter = neonAdapter(accountLabels())
@@ -494,19 +505,29 @@ class MainActivity : Activity() {
                             }
                             recordActivity("github_account_connected_readonly", "SUCCESS", slot)
                             logAudit("github_account_connected_readonly")
-                            Toast.makeText(this, "Connected " + identity.login + "; loaded " + repos.size + " repositories. Token remains memory-only.", Toast.LENGTH_LONG).show()
+                            Toast.makeText(this, "Connected " + identity.login + "; loaded " + repos.size + " repositories. Encrypted session saved on this device.", Toast.LENGTH_LONG).show()
                         }
                         return@execute
                     }
                     when (result.error) {
                         "authorization_pending" -> Unit
                         "slow_down" -> interval += 5L
-                        "expired_token" -> throw IllegalStateException("Device code expired")
-                        "access_denied" -> throw IllegalStateException("Authorization denied")
-                        "incorrect_client_credentials" -> throw IllegalStateException("Invalid Client ID")
+                        "expired_token" -> {
+                            githubTokenStore.clearPending(slot)
+                            throw IllegalStateException("Device code expired")
+                        }
+                        "access_denied" -> {
+                            githubTokenStore.clearPending(slot)
+                            throw IllegalStateException("Authorization denied")
+                        }
+                        "incorrect_client_credentials" -> {
+                            githubTokenStore.clearPending(slot)
+                            throw IllegalStateException("Invalid Client ID")
+                        }
                     }
                     if (result.intervalSeconds != null) interval = maxOf(interval, result.intervalSeconds)
                 }
+                githubTokenStore.clearPending(slot)
                 throw IllegalStateException("Device authorization timed out")
             } catch (_: InterruptedException) {
                 Thread.currentThread().interrupt()
@@ -522,9 +543,115 @@ class MainActivity : Activity() {
         }
     }
 
+    /** Restore an unexpired, encrypted device authorization after process/app restart. */
+    private fun restorePendingDeviceAuthorizations() {
+        val clientId = BuildConfig.GITHUB_APP_CLIENT_ID.trim()
+        if (clientId.isBlank()) return
+        for (slot in accountIds()) {
+            val pending = githubTokenStore.getPending(slot) ?: continue
+            githubClientIds[slot] = clientId
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (selectedAccount == slot) githubStatusLabel?.text = "GitHub connection: Authorization pending"
+                AlertDialog.Builder(this)
+                    .setTitle("Resume GitHub authorization • Account " + slot)
+                    .setMessage("A previous GitHub device authorization is still valid. Open " +
+                        pending.verificationUri + "\nEnter the saved one-time code:\n" + pending.userCode +
+                        "\n\nThe code is restored from encrypted local storage. Approve only the intended GitHub account.")
+                    .setPositiveButton("Open page & resume") { _, _ ->
+                        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(ClipData.newPlainText("GitHub device code", pending.userCode))
+                        try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(pending.verificationUri))) } catch (_: Exception) { }
+                        val remaining = ((pending.expiresAtMillis - System.currentTimeMillis()) / 1000L).coerceAtLeast(1L)
+                        pollDeviceFlow(GitHubDeviceFlowClient(clientId), pending.deviceCode, remaining, pending.intervalSeconds, slot)
+                    }
+                    .setNeutralButton("I've opened it") { _, _ ->
+                        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(ClipData.newPlainText("GitHub device code", pending.userCode))
+                        val remaining = ((pending.expiresAtMillis - System.currentTimeMillis()) / 1000L).coerceAtLeast(1L)
+                        pollDeviceFlow(GitHubDeviceFlowClient(clientId), pending.deviceCode, remaining, pending.intervalSeconds, slot)
+                    }
+                    .setNegativeButton("Discard") { _, _ ->
+                        githubTokenStore.clearPending(slot)
+                        if (selectedAccount == slot) githubStatusLabel?.text = "GitHub connection: Not connected"
+                    }
+                    .show()
+            }
+        }
+    }
+
+    /** Restore encrypted per-account sessions and renew short-lived tokens before API use. */
+    private fun restoreGitHubAccounts() {
+        val clientId = BuildConfig.GITHUB_APP_CLIENT_ID.trim()
+        if (clientId.isBlank()) return
+        for (slot in accountIds()) {
+            val saved = githubTokenStore.get(slot) ?: continue
+            githubTokensBySlot[slot] = saved.accessToken
+            githubClientIds[slot] = clientId
+            githubExecutor.execute {
+                runCatching {
+                    val client = GitHubDeviceFlowClient(clientId)
+                    val token = obtainValidGitHubToken(slot, client) ?: error("Sign-in unavailable")
+                    val identity = client.identity(token)
+                    val repos = client.repositories(token)
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        githubTokensBySlot[slot] = token
+                        githubReposBySlot[slot] = repos
+                        githubLoginsBySlot[slot] = identity.login
+                        githubAccountSpinner?.adapter = neonAdapter(accountLabels())
+                        githubAccountSpinner?.setSelection(accountIds().indexOf(selectedAccount).coerceAtLeast(0), false)
+                        if (selectedAccount == slot) {
+                            updateGitHubConnectionLabel()
+                            updateRepositorySpinner()
+                        }
+                    }
+                }.onFailure { failure ->
+                    val message = failure.message.orEmpty()
+                    val reason = when {
+                        message.contains("HTTP 401") -> "http_401_unauthorized"
+                        message.contains("HTTP 403") -> "http_403_forbidden"
+                        message.contains("HTTP 404") -> "http_404_not_found"
+                        message.contains("token refresh failed", ignoreCase = true) -> "refresh_rejected"
+                        failure is java.net.SocketTimeoutException -> "network_timeout"
+                        failure is java.net.UnknownHostException -> "network_unavailable"
+                        failure is javax.net.ssl.SSLException -> "tls_error"
+                        else -> "local_or_unclassified_error"
+                    }
+                    runOnUiThread {
+                        if (selectedAccount == slot) {
+                            githubStatusLabel?.text = "GitHub connection: Sign-in needs attention ($reason)"
+                        }
+                        recordActivity("github_session_restore_failed_$reason", "FAILED", slot)
+                    }
+                }
+            }
+        }
+    }
+
+    /** Refreshes early and serializes refresh-token rotation across account API calls. */
+    private fun obtainValidGitHubToken(slot: Int, client: GitHubDeviceFlowClient): String? {
+        synchronized(githubTokenRefreshLock) {
+            val saved = githubTokenStore.get(slot)
+            val current = saved?.accessToken ?: githubTokensBySlot[slot] ?: return null
+            val expiresAt = saved?.expiresAtMillis
+            if (expiresAt == null || System.currentTimeMillis() + 5 * 60 * 1000L < expiresAt) return current
+            val refresh = saved.refreshToken ?: return current
+            val renewed = client.refreshToken(refresh)
+            val access = renewed.accessToken ?: return current
+            githubTokenStore.put(slot, GitHubTokenStore.Tokens(
+                accessToken = access,
+                refreshToken = renewed.refreshToken ?: refresh,
+                expiresAtMillis = renewed.expiresInSeconds?.let { System.currentTimeMillis() + it * 1000L }
+            ))
+            githubTokensBySlot[slot] = access
+            return access
+        }
+    }
+
     private fun refreshGitHubMetadata() {
         val slot = selectedAccount
-        val token = githubTokensBySlot[slot]
+        val token = githubTokensBySlot[slot] ?: githubTokenStore.get(slot)?.accessToken
         if (token.isNullOrBlank()) {
             Toast.makeText(this, "Connect the selected account slot first.", Toast.LENGTH_SHORT).show()
             return
@@ -534,18 +661,20 @@ class MainActivity : Activity() {
         githubExecutor.execute {
             try {
                 val client = GitHubDeviceFlowClient(clientId)
-                val identity = client.identity(token)
-                val repos = client.repositories(token)
+                val activeToken = obtainValidGitHubToken(slot, client) ?: error("GitHub sign-in is missing; connect again.")
+                val identity = client.identity(activeToken)
+                val repos = client.repositories(activeToken)
                 val selectedPath = selectedRepositoryBySlot[slot]
                 val selectedRepo = repos.firstOrNull { it.owner + "/" + it.name == selectedPath }
-                val runs = if (selectedRepo == null) emptyList() else client.workflowRuns(token, selectedRepo.owner, selectedRepo.name)
+                val runs = if (selectedRepo == null) emptyList() else client.workflowRuns(activeToken, selectedRepo.owner, selectedRepo.name)
                 // Runner listing can require stronger repository permissions than workflow-run metadata.
                 // Keep successful workflow data usable if the runner endpoint is unavailable.
                 val runnerResult = if (selectedRepo == null) null
-                    else runCatching { client.runners(token, selectedRepo.owner, selectedRepo.name) }
+                    else runCatching { client.runners(activeToken, selectedRepo.owner, selectedRepo.name) }
                 val runners = runnerResult?.getOrNull().orEmpty()
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
+                    githubTokensBySlot[slot] = activeToken
                     githubReposBySlot[slot] = repos
                     githubLoginsBySlot[slot] = identity.login
                     githubAccountSpinner?.adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, accountLabels())
@@ -663,7 +792,7 @@ class MainActivity : Activity() {
     private fun addChoice(parent: LinearLayout, title: String, key: String, labels: Array<String>, values: Array<Int>, defaultValue: Int) {
         parent.addView(text(title, 14f, ink, true).apply { setPadding(0, dp(7), 0, dp(2)) })
         val spinner = Spinner(this)
-        spinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, labels)
+        spinner.adapter = neonAdapter(labels.toList())
         val saved = policyPreferences.getInt(key, defaultValue)
         spinner.setSelection(values.indexOf(saved).takeIf { it >= 0 } ?: 0)
         spinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
@@ -714,20 +843,37 @@ class MainActivity : Activity() {
 
     private fun showAuditLog() {
         val entries = auditPreferences.getString("entries", "") ?: ""
-        AlertDialog.Builder(this).setTitle("Local Security Audit Log")
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Local Security Audit Log")
             .setMessage(if (entries.isBlank()) "No local security/admin events recorded yet." else entries)
-            .setPositiveButton("Close", null)
-            .setNeutralButton("Clear log…") { _, _ ->
-                AlertDialog.Builder(this@MainActivity)
-                    .setTitle("Clear Security Audit Log?")
-                    .setMessage("This removes local security/admin event history. Activity History remains separate. This action cannot be undone.")
-                    .setNegativeButton("Cancel", null)
-                    .setPositiveButton("Clear Audit Log") { _, _ ->
-                        auditPreferences.edit().remove("entries").apply()
-                        logAuditWithoutHistory("audit_log_cleared_after_confirmation")
-                        Toast.makeText(this@MainActivity, "Audit Log cleared after confirmation.", Toast.LENGTH_SHORT).show()
-                    }.show()
-            }.show()
+            .setPositiveButton("Copy", null)
+            .setNeutralButton("Export / Share", null)
+            .setNegativeButton("Close", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val current = auditPreferences.getString("entries", "") ?: ""
+                val text = if (current.isBlank()) "No local security/admin events recorded yet." else current
+                (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
+                    .setPrimaryClip(ClipData.newPlainText("FM Runner Manager Security Audit Log", text))
+                logAuditWithoutHistory("audit_log_copied")
+                Toast.makeText(this@MainActivity, "Security Audit Log copied.", Toast.LENGTH_SHORT).show()
+            }
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                val current = auditPreferences.getString("entries", "") ?: ""
+                val body = if (current.isBlank()) "No local security/admin events recorded yet." else current
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, "FM Runner Manager Security Audit Log")
+                    putExtra(Intent.EXTRA_TEXT, body)
+                }
+                logAuditWithoutHistory("audit_log_export_share_opened")
+                startActivity(Intent.createChooser(send, "Export Security Audit Log"))
+            }
+        }
+        dialog.show()
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setTextColor(accent)
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(accent)
     }
 
     private fun logAudit(action: String) {
@@ -907,10 +1053,21 @@ class MainActivity : Activity() {
             "Internal storage free: " + formatBytes(dataStats.availableBytes) + " / " + formatBytes(dataStats.totalBytes) + "\n" +
             "System-reported available RAM: " + formatBytes(memory.availMem) + " / " + formatBytes(memory.totalMem) + "\n" +
             "Battery: " + (if (percent < 0) "Unavailable" else percent.toString() + "%") + " • " + (if (charging) "Charging" else "Not charging") + "\n" +
-            "GitHub connection: Not configured\n" +
-            "Runner registration: Not configured\n" +
-            "Repository/job adapter: Not implemented\n" +
+            "GitHub connection: " + diagnosticsGitHubStatus() + "\n" +
+            "Runner registration: Not implemented (not registered)\n" +
+            "Repository/workflow metadata adapter: Implemented (read-only; runtime not included)\n" +
             "FM Commerce PHP Lint result: " + (preferences.getString("php_lint_status", "UNVERIFIED") ?: "UNVERIFIED")
+    }
+
+    private fun diagnosticsGitHubStatus(): String {
+        val login = githubLoginsBySlot[selectedAccount]
+        val activeToken = githubTokensBySlot[selectedAccount]
+        val savedSession = githubTokenStore.get(selectedAccount)
+        return when {
+            !activeToken.isNullOrBlank() && !login.isNullOrBlank() -> "Connected as " + login + " (read-only)"
+            savedSession != null -> "Saved session found; validating / restoring"
+            else -> "Not connected"
+        }
     }
 
     private fun section(parent: LinearLayout, title: String) {

@@ -20,6 +20,19 @@ import java.nio.charset.StandardCharsets
  * - Keep token storage/session handling outside this class and use a reviewed encrypted vault.
  * - This class intentionally exposes no write/dispatch/runner registration endpoints.
  */
+internal object GitHubInputValidation {
+    fun requireClientId(value: String) {
+        require(value.isNotBlank()) { "GitHub App Client ID is required" }
+        require(!value.contains("\n") && !value.contains("\r")) { "Invalid Client ID" }
+    }
+
+    fun requireRepositoryPathPart(value: String) {
+        require(value.matches(Regex("[A-Za-z0-9_.-]+")) && value != "." && value != "..") {
+            "Invalid repository path"
+        }
+    }
+}
+
 class GitHubDeviceFlowClient(
     private val clientId: String,
     private val connectTimeoutMs: Int = 12_000,
@@ -35,11 +48,14 @@ class GitHubDeviceFlowClient(
 
     data class TokenPoll(
         val accessToken: String? = null,
+        val refreshToken: String? = null,
+        val expiresInSeconds: Long? = null,
         val error: String? = null,
         val intervalSeconds: Long? = null
     )
 
     data class Identity(val login: String, val name: String?)
+    private data class Installation(val id: Long, val account: String, val appSlug: String)
     data class Repository(
         val owner: String,
         val name: String,
@@ -101,35 +117,107 @@ class GitHubDeviceFlowClient(
         val token = json.optString("access_token").takeIf { it.isNotBlank() }
         return TokenPoll(
             accessToken = token,
+            refreshToken = json.optString("refresh_token").takeIf { it.isNotBlank() && it != "null" },
+            expiresInSeconds = json.optLong("expires_in", 0L).takeIf { it > 0L },
             error = json.optString("error").takeIf { it.isNotBlank() },
             intervalSeconds = json.optLong("interval", 0L).takeIf { it > 0L }
         )
     }
 
-    fun identity(accessToken: String): Identity {
-        val json = getJson("https://api.github.com/user", accessToken)
-        return Identity(json.getString("login"), json.optString("name").takeIf { it.isNotBlank() })
+    /** Refresh a GitHub App user token. GitHub rotates refresh tokens on renewal. */
+    fun refreshToken(refreshToken: String): TokenPoll {
+        val json = postForm(
+            "https://github.com/login/oauth/access_token",
+            mapOf(
+                "client_id" to clientId,
+                "grant_type" to "refresh_token",
+                "refresh_token" to refreshToken
+            ),
+            acceptJson = true
+        )
+        val token = json.optString("access_token").takeIf { it.isNotBlank() }
+        val error = json.optString("error").takeIf { it.isNotBlank() }
+        if (token == null) {
+            throw IllegalStateException("GitHub token refresh failed: " + (error ?: "no access token returned"))
+        }
+        return TokenPoll(
+            accessToken = token,
+            refreshToken = json.optString("refresh_token").takeIf { it.isNotBlank() && it != "null" },
+            expiresInSeconds = json.optLong("expires_in", 0L).takeIf { it > 0L },
+            error = error
+        )
     }
 
-    /** Lists repositories visible to the authorized identity; paginated to a bounded maximum. */
-    fun repositories(accessToken: String, maxPages: Int = 5): List<Repository> {
+    fun identity(accessToken: String): Identity {
+        val json = getJson("https://api.github.com/user", accessToken)
+        return Identity(
+            login = json.getString("login"),
+            name = json.optString("name").takeIf { it.isNotBlank() }
+        )
+    }
+
+    /**
+     * Lists repositories granted to this GitHub App through its installations.
+     *
+     * Match DroidRunner's discovery model: enumerate the installations visible to
+     * this user token, then enumerate repositories for each installation. This is
+     * intentionally not /user/repos, which describes the user's repository view
+     * rather than the exact repository grants made to this GitHub App.
+     *
+     * Pagination is bounded per endpoint; results are deduplicated by full name.
+     */
+    fun repositories(accessToken: String, maxPages: Int = 10): List<Repository> {
         require(maxPages in 1..10) { "maxPages must be between 1 and 10" }
-        val result = mutableListOf<Repository>()
+        val installations = listInstallations(accessToken, maxPages)
+        val result = linkedMapOf<String, Repository>()
+        for (installation in installations) {
+            for (page in 1..maxPages) {
+                val payload = getJson(
+                    "https://api.github.com/user/installations/${installation.id}/repositories?per_page=100&page=$page",
+                    accessToken
+                )
+                val array = payload.optJSONArray("repositories") ?: JSONArray()
+                for (i in 0 until array.length()) {
+                    val item = array.getJSONObject(i)
+                    val fullName = item.optString("full_name")
+                    val owner = item.optJSONObject("owner")?.optString("login")
+                        ?.takeIf { it.isNotBlank() }
+                        ?: fullName.substringBefore('/').takeIf { fullName.contains('/') }.orEmpty()
+                    val name = item.optString("name").ifBlank {
+                        fullName.substringAfter('/', "")
+                    }
+                    if (owner.isNotBlank() && name.isNotBlank()) {
+                        result["$owner/$name"] = Repository(
+                            owner = owner,
+                            name = name,
+                            isPrivate = item.optBoolean("private", false),
+                            htmlUrl = item.optString("html_url")
+                        )
+                    }
+                }
+                if (array.length() < 100) break
+            }
+        }
+        return result.values.toList()
+    }
+
+    private fun listInstallations(accessToken: String, maxPages: Int): List<Installation> {
+        val result = mutableListOf<Installation>()
         for (page in 1..maxPages) {
-            val array = getArray(
-                "https://api.github.com/user/repos?per_page=100&page=$page&sort=updated",
+            val payload = getJson(
+                "https://api.github.com/user/installations?per_page=100&page=$page",
                 accessToken
             )
+            val array = payload.optJSONArray("installations") ?: JSONArray()
             for (i in 0 until array.length()) {
                 val item = array.getJSONObject(i)
-                val owner = item.optJSONObject("owner")?.optString("login").orEmpty()
-                val name = item.optString("name")
-                if (owner.isNotBlank() && name.isNotBlank()) {
-                    result += Repository(
-                        owner = owner,
-                        name = name,
-                        isPrivate = item.optBoolean("private", false),
-                        htmlUrl = item.optString("html_url")
+                val id = item.optLong("id")
+                val account = item.optJSONObject("account")?.optString("login").orEmpty()
+                if (id > 0L && account.isNotBlank()) {
+                    result += Installation(
+                        id = id,
+                        account = account,
+                        appSlug = item.optString("app_slug")
                     )
                 }
             }
@@ -181,9 +269,7 @@ class GitHubDeviceFlowClient(
     }
 
     private fun requireSafePathPart(value: String) {
-        require(value.matches(Regex("[A-Za-z0-9_.-]+")) && value != "." && value != "..") {
-            "Invalid repository path"
-        }
+        GitHubInputValidation.requireRepositoryPathPart(value)
     }
 
     private fun getJson(url: String, token: String): JSONObject {
