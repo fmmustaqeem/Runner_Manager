@@ -12,7 +12,7 @@
 - Android version/API, supported ABI, internal storage, available RAM, and external-storage-state diagnostics.
 - Copy diagnostics report to clipboard by explicit user action.
 - Local metadata-only audit log for account-label changes and report copies.
-- GitHub App Device Flow and read-only metadata are available in the current code; tokens remain in memory only. No package installation, runner registration, workflow dispatch, or runner Start/Stop is implemented.
+- GitHub App Device Flow, per-account Android Keystore AES-GCM token storage, token refresh, identity lookup, and read-only repository/workflow/runner metadata are implemented on the current feature branch. Installation-scoped repository discovery is under verification. No package installation, runner registration, workflow dispatch, or runner Start/Stop is implemented.
 
 ## Purpose
 
