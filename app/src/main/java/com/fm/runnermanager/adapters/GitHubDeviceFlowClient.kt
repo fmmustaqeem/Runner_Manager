@@ -103,7 +103,7 @@ class GitHubDeviceFlowClient(
         val token = json.optString("access_token").takeIf { it.isNotBlank() }
         return TokenPoll(
             accessToken = token,
-            refreshToken = json.optString("refresh_token").takeIf { it.isNotBlank() },
+            refreshToken = json.optString("refresh_token").takeIf { it.isNotBlank() && it != "null" },
             expiresInSeconds = json.optLong("expires_in", 0L).takeIf { it > 0L },
             error = json.optString("error").takeIf { it.isNotBlank() },
             intervalSeconds = json.optLong("interval", 0L).takeIf { it > 0L }
@@ -128,7 +128,7 @@ class GitHubDeviceFlowClient(
         }
         return TokenPoll(
             accessToken = token,
-            refreshToken = json.optString("refresh_token").takeIf { it.isNotBlank() },
+            refreshToken = json.optString("refresh_token").takeIf { it.isNotBlank() && it != "null" },
             expiresInSeconds = json.optLong("expires_in", 0L).takeIf { it > 0L },
             error = error
         )
