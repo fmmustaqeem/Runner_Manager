@@ -6,6 +6,9 @@ plugins {
 val configuredGitHubClientId = providers.gradleProperty("githubAppClientId")
     .orElse(providers.environmentVariable("FM_GITHUB_APP_CLIENT_ID"))
     .getOrElse("")
+val configuredRuntimePublicKey = providers.gradleProperty("fmRuntimeSigningPublicKey")
+    .orElse(providers.environmentVariable("FM_RUNTIME_SIGNING_PUBLIC_KEY"))
+    .getOrElse("")
 
 // Release credentials are supplied only by the build environment. Never commit a keystore.
 val releaseStorePath = providers.environmentVariable("FM_RELEASE_STORE_FILE").orNull
@@ -43,6 +46,9 @@ android {
         versionName = appVersionName
         val escapedClientId = configuredGitHubClientId.replace("\\", "\\\\").replace("\"", "\\\"")
         buildConfigField("String", "GITHUB_APP_CLIENT_ID", "\"$escapedClientId\"")
+        val escapedRuntimePublicKey = configuredRuntimePublicKey
+            .replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n")
+        buildConfigField("String", "FM_RUNTIME_SIGNING_PUBLIC_KEY", "\"$escapedRuntimePublicKey\"")
     }
 
     signingConfigs {
