@@ -9,7 +9,7 @@ The installer expects a gzip-compressed POSIX tar archive with this top-level la
 
 The installer preserves executable bits and in-root symlinks. It rejects path traversal, duplicate archive paths, unsupported special files, symlinks that resolve outside the staged runtime, archive hash mismatches, invalid signatures, unsupported architectures, and extraction beyond the signed size cap.
 
-The archive is staged under the same parent as the active runtime. Only after extraction and payload validation does activation rename the previous runtime to a rollback directory and atomically move the staged runtime into place.
+The archive is staged under the same parent as the active runtime. Only after extraction and payload validation does activation rename the previous runtime to a rollback directory and atomically move the staged runtime into place. The signed monotonic `versionCode` prevents an older signed runtime from silently replacing a newer installed version.
 
 ## Signed manifest
 
@@ -17,6 +17,7 @@ The manifest is UTF-8 text. Its exact bytes are signed with ECDSA P-256 / SHA-25
 
 ```text
 version=0.1.0
+versionCode=1
 architecture=aarch64
 sha256=<64 lowercase hex characters>
 sizeBytes=<compressed archive byte length>
@@ -33,7 +34,7 @@ chmod 600 fm-runtime-signing-private.pem
 Generate a manifest and detached signature:
 
 ```bash
-bash runtime/create-signed-manifest.sh 0.1.0 ubuntu-arm64.tar.gz fm-runtime-signing-private.pem 3221225472
+bash runtime/create-signed-manifest.sh 0.1.0 1 ubuntu-arm64.tar.gz fm-runtime-signing-private.pem 3221225472
 ```
 
 The helper writes `.manifest` and `.manifest.sig.b64` beside the archive and prints the corresponding public key. Configure only that public key in the app. Never commit the private key or upload it as an ordinary repository file.
