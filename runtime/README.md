@@ -61,6 +61,7 @@ The user has explicitly approved inclusion of PRoot under its applicable GPL ter
 Source-level findings so far:
 
 - PRoot's pinned `COPYING` contains GPL-2.0; Termux's recipe identifies `v5.1.107.105` and its source archive hash.
+- The inspected Termux talloc recipe builds and installs a static `libtalloc.a`; do not assume a shared `libtalloc.so` exists. The final build must settle the linkage model and retain LGPL-3.0-or-later source/relinking materials required by that model.
 - `libandroid-shmem` v0.7 has a BSD-3-Clause `LICENSE`.
 - The talloc library headers identify LGPL-3.0-or-later, while Termux package metadata says GPL-3.0. Inspect the exact source files compiled into the library and package inventory before release.
 - PRoot issue #436 reports an accept/ppoll stall on Android 16 ARM64, reproduced by the reporter on v5.1.107.105. FM's target is Android 13/API 33; applicability is unknown and requires a target-device concurrent loopback test.
