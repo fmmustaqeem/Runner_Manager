@@ -239,3 +239,15 @@ FM Runner Manager remains a separate Android runner-manager project. FM Home is 
 2. Run Android debug build and unit tests for PR #10; record the exact run and result.
 3. Exercise Device Flow on the ZTE Android 13 device, including app process termination and restart before approval, successful approval, cancellation, expiry, and multiple account slots.
 4. Only after the above checks, request explicit approval for a fresh signed release build. Keep the existing installed app and its data intact during any later upgrade test.
+
+
+## CI verification update — 19 December 2026
+
+- **Debug CI: PASS** — [Android Debug Build run #85](https://github.com/fmmustaqeem/Runner_Manager/actions/runs/50459561283), PR #10 head commit `f9e4897daf5fe58e1c83a7c1d6dc5622845b05f3`.
+- The self-hosted ARM64 runner completed Android SDK setup, verified ARM64 build-tools installation, `:app:assembleDebug`, and artifact upload successfully.
+- Gradle reported `BUILD SUCCESSFUL`. The configured `FM_GITHUB_APP_CLIENT_ID` was present in the build environment; the workflow variable mapping is now aligned.
+- **Unit-test limitation:** Gradle reported `:app:testDebugUnitTest NO-SOURCE`. The task completed successfully, but this means there are currently no debug unit-test source files to execute; it is not evidence that login behavior has unit-test coverage.
+- Debug artifact: `fm-runner-manager-debug-apk`; artifact ID `17308369249`; 882,517 bytes; SHA-256 `8182994ced0537cc03346a39cc5babf8569783a3ad561055a3b91debab2fc90c`; expires 26 December 2026.
+- **Not verified:** installation on the ZTE device, GitHub Device Flow end-to-end, app restart recovery, encrypted token restore, or signed release build for this commit.
+- **PR #11 correction:** PR #11 was merged on 19 December 2026 (merge commit `66ad7bd013dcec41c56339acfc031f87c6cfb32c`). The earlier statement in the section above that PR #11 was open and unmerged was accurate when written but is now superseded.
+- PR #10 remains Draft and unmerged pending review and device-level acceptance. Do not treat this debug artifact as a signed release APK.
