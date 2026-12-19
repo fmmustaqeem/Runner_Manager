@@ -55,6 +55,7 @@ class GitHubDeviceFlowClient(
     )
 
     data class Identity(val login: String, val name: String?)
+    private data class Installation(val id: Long, val account: String, val appSlug: String)
     data class Repository(
         val owner: String,
         val name: String,
@@ -155,27 +156,68 @@ class GitHubDeviceFlowClient(
         )
     }
 
-    /** Lists repositories visible to the authorized identity; paginated to a bounded maximum. */
+    /**
+     * Lists repositories granted to this GitHub App through its installations.
+     *
+     * Match DroidRunner's discovery model: enumerate the installations visible to
+     * this user token, then enumerate repositories for each installation. This is
+     * intentionally not /user/repos, which describes the user's repository view
+     * rather than the exact repository grants made to this GitHub App.
+     *
+     * Pagination is bounded per endpoint; results are deduplicated by full name.
+     */
     fun repositories(accessToken: String, maxPages: Int = 10): List<Repository> {
         require(maxPages in 1..10) { "maxPages must be between 1 and 10" }
-        val result = mutableListOf<Repository>()
+        val installations = listInstallations(accessToken, maxPages)
+        val result = linkedMapOf<String, Repository>()
+        for (installation in installations) {
+            for (page in 1..maxPages) {
+                val payload = getJson(
+                    "https://api.github.com/user/installations/${installation.id}/repositories?per_page=100&page=$page",
+                    accessToken
+                )
+                val array = payload.optJSONArray("repositories") ?: JSONArray()
+                for (i in 0 until array.length()) {
+                    val item = array.getJSONObject(i)
+                    val fullName = item.optString("full_name")
+                    val owner = item.optJSONObject("owner")?.optString("login")
+                        ?.takeIf { it.isNotBlank() }
+                        ?: fullName.substringBefore('/').takeIf { fullName.contains('/') }.orEmpty()
+                    val name = item.optString("name").ifBlank {
+                        fullName.substringAfter('/', "")
+                    }
+                    if (owner.isNotBlank() && name.isNotBlank()) {
+                        result["$owner/$name"] = Repository(
+                            owner = owner,
+                            name = name,
+                            isPrivate = item.optBoolean("private", false),
+                            htmlUrl = item.optString("html_url")
+                        )
+                    }
+                }
+                if (array.length() < 100) break
+            }
+        }
+        return result.values.toList()
+    }
+
+    private fun listInstallations(accessToken: String, maxPages: Int): List<Installation> {
+        val result = mutableListOf<Installation>()
         for (page in 1..maxPages) {
-            // Request every visibility and all supported user affiliations explicitly.
-            // GitHub's user-repositories endpoint returns only repositories the token can see.
-            val array = getArray(
-                "https://api.github.com/user/repos?visibility=all&affiliation=owner,collaborator,organization_member&per_page=100&page=$page&sort=updated",
+            val payload = getJson(
+                "https://api.github.com/user/installations?per_page=100&page=$page",
                 accessToken
             )
+            val array = payload.optJSONArray("installations") ?: JSONArray()
             for (i in 0 until array.length()) {
                 val item = array.getJSONObject(i)
-                val owner = item.optJSONObject("owner")?.optString("login").orEmpty()
-                val name = item.optString("name")
-                if (owner.isNotBlank() && name.isNotBlank()) {
-                    result += Repository(
-                        owner = owner,
-                        name = name,
-                        isPrivate = item.optBoolean("private", false),
-                        htmlUrl = item.optString("html_url")
+                val id = item.optLong("id")
+                val account = item.optJSONObject("account")?.optString("login").orEmpty()
+                if (id > 0L && account.isNotBlank()) {
+                    result += Installation(
+                        id = id,
+                        account = account,
+                        appSlug = item.optString("app_slug")
                     )
                 }
             }
