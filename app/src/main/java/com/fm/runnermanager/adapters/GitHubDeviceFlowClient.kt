@@ -20,6 +20,19 @@ import java.nio.charset.StandardCharsets
  * - Keep token storage/session handling outside this class and use a reviewed encrypted vault.
  * - This class intentionally exposes no write/dispatch/runner registration endpoints.
  */
+internal object GitHubInputValidation {
+    fun requireClientId(value: String) {
+        require(value.isNotBlank()) { "GitHub App Client ID is required" }
+        require(!value.contains("\\n") && !value.contains("\\r")) { "Invalid Client ID" }
+    }
+
+    fun requireRepositoryPathPart(value: String) {
+        require(value.matches(Regex("[A-Za-z0-9_.-]+")) && value != "." && value != "..") {
+            "Invalid repository path"
+        }
+    }
+}
+
 class GitHubDeviceFlowClient(
     private val clientId: String,
     private val connectTimeoutMs: Int = 12_000,
@@ -212,9 +225,7 @@ class GitHubDeviceFlowClient(
     }
 
     private fun requireSafePathPart(value: String) {
-        require(value.matches(Regex("[A-Za-z0-9_.-]+")) && value != "." && value != "..") {
-            "Invalid repository path"
-        }
+        GitHubInputValidation.requireRepositoryPathPart(value)
     }
 
     private fun getJson(url: String, token: String): JSONObject {
