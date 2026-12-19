@@ -58,13 +58,20 @@ The helper writes `.manifest` and `.manifest.sig.b64` beside the archive and pri
 
 The user has explicitly approved inclusion of PRoot under its applicable GPL terms. Proceed with an ARM64 Android build from a pinned source revision; do not use an unverified third-party prebuilt binary.
 
+Source-level findings so far:
+
+- PRoot's pinned `COPYING` contains GPL-2.0; Termux's recipe identifies `v5.1.107.105` and its source archive hash.
+- `libandroid-shmem` v0.7 has a BSD-3-Clause `LICENSE`.
+- The talloc library headers identify LGPL-3.0-or-later, while Termux package metadata says GPL-3.0. Inspect the exact source files compiled into the library and package inventory before release.
+- PRoot issue #436 reports an accept/ppoll stall on Android 16 ARM64, reproduced by the reporter on v5.1.107.105. FM's target is Android 13/API 33; applicability is unknown and requires a target-device concurrent loopback test.
+
 Before packaging any PRoot or loader binary:
 
-1. Pin the exact PRoot repository, commit/tag, source archive SHA-256, and all local patches.
-2. Pin the exact talloc source version and SHA-256, and record its LGPL terms and the static/dynamic linkage model.
-3. Keep the complete corresponding source, build scripts, patches, copyright notices, and license texts available to APK recipients.
+1. Download each pinned archive and independently verify its SHA-256; record the exact source commit/tag and all local patches.
+2. Inspect the full talloc source file/license inventory and settle a replaceable shared-library vs static-linkage model.
+3. Keep corresponding source, build scripts, patches, copyright notices, license texts, and relinking/replacement materials required by the selected license model available to APK recipients.
 4. Record FM modifications separately. Do not copy DroidRunner files without their original copyright and GPL notices.
-5. Build reproducibly in CI, run `file`, `readelf`, and device smoke checks, and compare the produced hashes with the release manifest.
+5. Build reproducibly in CI, run `file`, `readelf`, and device smoke checks, including concurrent loopback networking, and compare produced hashes with the release manifest.
 
 An Android build-script project was reviewed as a possible recipe. Its MIT license is separate from PRoot's GPL license and talloc's LGPL license. Its currently documented dependency versions are old, so do not adopt its binaries or version pins without a fresh compatibility and security review.
 
