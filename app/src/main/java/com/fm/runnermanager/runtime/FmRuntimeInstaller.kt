@@ -142,7 +142,7 @@ class FmRuntimeInstaller(
     }
 
     private fun extractTarGzSafely(archive: File, destination: File, maxBytes: Long) {
-        val root = destination.canonicalPath + File.separator
+        val root = destination.canonicalFile
         var extractedBytes = 0L
         val seenPaths = mutableSetOf<String>()
         TarArchiveInputStream(GzipCompressorInputStream(FileInputStream(archive).buffered())).use { tar ->
@@ -154,7 +154,7 @@ class FmRuntimeInstaller(
                     "Unsafe path in runtime archive."
                 }
                 val output = File(destination, name).canonicalFile
-                require(output.path.startsWith(root)) { "Runtime archive contains a path traversal entry." }
+                require(isInside(root, output)) { "Runtime archive contains a path traversal entry." }
                 require(seenPaths.add(output.path)) { "Runtime archive contains a duplicate path." }
                 when {
                     entry.isDirectory -> check(output.isDirectory || output.mkdirs()) {
@@ -168,7 +168,7 @@ class FmRuntimeInstaller(
                         } else {
                             File(output.parentFile, link).canonicalFile
                         }
-                        require(resolved.path.startsWith(root)) { "Runtime symlink escapes its rootfs." }
+                        require(isInside(root, resolved)) { "Runtime symlink escapes its rootfs." }
                         check(output.parentFile?.isDirectory == true || output.parentFile?.mkdirs() == true) {
                             "Cannot create symlink parent."
                         }
@@ -191,6 +191,9 @@ class FmRuntimeInstaller(
             }
         }
     }
+
+    private fun isInside(root: File, candidate: File): Boolean =
+        candidate == root || candidate.path.startsWith(root.path + File.separator)
 
     private fun validatePayload(staging: File) {
         val rootfs = File(staging, "rootfs")
