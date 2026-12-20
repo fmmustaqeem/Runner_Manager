@@ -1,0 +1,64 @@
+name: FM Device Bridge — Read-only Device Probe
+
+on:
+  push:
+    branches:
+      - feat/fm-device-bridge-readonly-probe
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fm-device-bridge-readonly-probe
+  cancel-in-progress: false
+
+jobs:
+  device-probe:
+    name: Read-only ARM64 runner probe
+    runs-on: [self-hosted, Linux, ARM64]
+    timeout-minutes: 5
+    steps:
+      - name: Checkout FM Runner Manager
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Inspect runner capabilities without changing the device
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          arch="$(uname -m)"
+          kernel="$(uname -s)"
+          python_version="$(python3 --version 2>&1 || printf 'not-installed')"
+          git_version="$(git --version 2>&1 || printf 'not-installed')"
+          openssl_version="$(openssl version 2>&1 || printf 'not-installed')"
+          workspace_writable=no
+          temp_writable=no
+          [[ -w "$GITHUB_WORKSPACE" ]] && workspace_writable=yes
+          [[ -w "$RUNNER_TEMP" ]] && temp_writable=yes
+
+          {
+            echo "## FM Device Bridge — Read-only probe"
+            echo
+            echo "| Check | Result |"
+            echo "|---|---|"
+            printf '| Kernel | %s |\n' "$kernel"
+            printf '| Architecture | %s |\n' "$arch"
+            printf '| Python 3 | %s |\n' "$python_version"
+            printf '| Git | %s |\n' "$git_version"
+            printf '| OpenSSL | %s |\n' "$openssl_version"
+            printf '| Workspace writable | %s |\n' "$workspace_writable"
+            printf '| Runner temp writable | %s |\n' "$temp_writable"
+            echo
+            echo "This probe does not install packages, create credentials, start services,"
+            echo "register runners, or execute user-supplied shell commands."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          printf 'FM_DEVICE_PROBE kernel=%s arch=%s workspace_writable=%s temp_writable=%s\n' \
+            "$kernel" "$arch" "$workspace_writable" "$temp_writable"
+
+          [[ "$arch" == "aarch64" || "$arch" == "arm64" ]]
+          [[ "$workspace_writable" == "yes" ]]
+          [[ "$temp_writable" == "yes" ]]
