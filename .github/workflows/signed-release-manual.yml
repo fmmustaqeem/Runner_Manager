@@ -58,6 +58,7 @@ jobs:
           FM_RELEASE_KEY_PASSWORD: ${{ secrets.FM_RELEASE_KEY_PASSWORD }}
           APP_VERSION_CODE: ${{ inputs.app_version_code }}
           APP_VERSION_NAME: ${{ inputs.app_version_name }}
+          FM_GITHUB_APP_CLIENT_ID: ${{ vars.FM_GITHUB_APP_CLIENT_ID }}
         run: |
           set -Eeuo pipefail
           set +x
@@ -86,7 +87,13 @@ jobs:
           test -s "$KEYSTORE_PATH"
 
           export FM_RELEASE_STORE_FILE="$KEYSTORE_PATH"
+          if [[ -z "${FM_GITHUB_APP_CLIENT_ID:-}" ]]; then
+            echo "::error::Repository Actions variable FM_GITHUB_APP_CLIENT_ID is missing. Configure the public FM-Runner GitHub App Client ID before building the APK."
+            exit 1
+          fi
+
           gradle --no-daemon \
+            -PgithubAppClientId="$FM_GITHUB_APP_CLIENT_ID" \
             -PappVersionCode="$APP_VERSION_CODE" \
             -PappVersionName="$APP_VERSION_NAME" \
             :app:assembleRelease
