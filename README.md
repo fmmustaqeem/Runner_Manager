@@ -209,3 +209,69 @@ FM Runner Manager remains a separate Android runner-manager project. FM Home is 
 5. Preserve existing features; use additive changes and regression tests only.
 
 **Audit limitation:** This entry deliberately records only what the inspected GitHub evidence supports. No new APK, runner connection, or successful device test is claimed for this period.
+
+
+---
+
+## FM personal full-admin progress — 19 December 2026
+
+### Verified DroidRunner-hosted device probe
+
+The ZTE device is now confirmed to have completed a real, harmless GitHub Actions job through DroidRunner:
+
+- Device: ZTE Z2352N, Android 13 / API 33, ARM64, Unisoc T820 (ums9620_2h10).
+- User-reported app: DroidRunner 0.1.3 (1003).
+- Runner name: android-Z2352N-857ec1.
+- Runner binary version in job logs: 2.338.2.
+- Runtime bundle reported by the app: runner-2.337.0-ubuntu-24.04.3+runtime-0.3.0.
+- Successful workflow run: [FM Device Bridge — Read-only Device Probe #49924217725](https://github.com/fmmustaqeem/Runner_Manager/actions/runs/49924217725).
+- Tested branch/commit: feat/fm-device-bridge-readonly-probe / b52f169af6790585110f841300dddc9ecc336f67.
+- Job result: completed / success.
+- Verified output: architecture aarch64; workspace writable yes; runner temp writable yes.
+- The job checked out this repository and used read-only GitHub token permissions (Contents: read, Metadata: read).
+
+**Meaning:** DroidRunner is successfully executing this read-only probe on the physical ZTE device. This does not mean FM Runner Manager's own runtime or job executor is implemented. The probe did not install packages, create credentials, register runners, start services, or run user-supplied shell commands.
+
+### PR #4 — read-only device bridge probe
+
+- [PR #4](https://github.com/fmmustaqeem/Runner_Manager/pull/4) remains open and Draft.
+- Its read-only ARM64 probe passed on the DroidRunner-hosted device.
+- Do not merge it until the workflow and trust boundary receive a separate security review and the owner approves.
+
+### PR #8 — personal full-admin architecture
+
+- [PR #8](https://github.com/fmmustaqeem/Runner_Manager/pull/8) is open and Draft.
+- Branch: feat/personal-full-admin-architecture.
+- Adds docs/PERSONAL-FULL-ADMIN-ARCHITECTURE.md.
+- This is a documentation-only architecture baseline; it does not change the APK, runtime, workflow, credentials, or device configuration.
+- The product direction is a personal, owner-operated Full Admin control center: multiple independently isolated GitHub identities, repositories, runner lifecycle, runtime updates, job queue/logs, package readiness, workflow operations, audit, backup, and recovery.
+- Sensitive operations remain subject to actual GitHub permissions, explicit owner confirmation, typed capabilities, and audit logging. Full Admin does not bypass GitHub permissions, organization policy, or billing limits.
+
+### Corrected project status
+
+| Component | Status on 19 Dec 2026 |
+| --- | --- |
+| DroidRunner-hosted read-only ARM64 job | **PASS** |
+| ZTE architecture/workspace/temp checks | **PASS** |
+| PR #4 | Draft; review pending |
+| Personal Full Admin architecture document | Draft PR #8 |
+| FM app GitHub Device Flow | Existing code path; production multi-account vault not verified |
+| FM-owned runtime bundle/supervisor | Not implemented |
+| FM runner registration/lifecycle adapter | Not implemented |
+| FM-owned job execution | Not implemented |
+| Package installation and workflow dispatch from FM app | Not implemented |
+| End-to-end job without DroidRunner | Not yet tested |
+
+### Next implementation sequence
+
+1. Complete A0/A1: owner capability map, typed action registry, approval binding, replay/expiry protection, audit redaction, and automated security tests.
+2. Implement isolated account/repository authorization and permission discovery.
+3. Design and build an FM-owned, integrity-verified ARM64 runtime with install/rollback and persistent workspace.
+4. Add a single-session runtime supervisor and explicit runner lifecycle controls.
+5. Run one harmless allowlisted job through the FM-owned runtime and capture evidence.
+6. Add full-admin workflow/repository/package operations only after permission checks, owner confirmation, and audit are enforced.
+7. Verify signed APK and data-preserving in-place upgrades on the ZTE device.
+
+### Reporting rule
+
+A DroidRunner job passing is not an FM Runner Manager runtime pass. A successful build is not a signed-release or in-place-upgrade pass. A saved UI preference is not an enforced runtime policy. Mark each milestone complete only after its own acceptance test passes on the physical device.
