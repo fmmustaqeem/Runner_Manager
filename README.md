@@ -12,7 +12,7 @@
 - Android version/API, supported ABI, internal storage, available RAM, and external-storage-state diagnostics.
 - Copy diagnostics report to clipboard by explicit user action.
 - Local metadata-only audit log for account-label changes and report copies.
-- GitHub App Device Flow, per-account Android Keystore AES-GCM token storage, token refresh, identity lookup, and read-only repository/workflow/runner metadata are implemented on the current feature branch. Installation-scoped repository discovery is under verification. No package installation, runner registration, workflow dispatch, or runner Start/Stop is implemented.
+- GitHub Device Flow, per-account Android Keystore AES-GCM token storage, refresh-token handling, identity lookup, and read-only repository/workflow/runner metadata methods are implemented on the current feature branch. The configured `FM-Runner` registration is an **OAuth App**, not a GitHub App; installation-scoped repository discovery is therefore a compatibility issue under investigation (see the 20 December authorization audit below). No package installation, runner registration, workflow dispatch, or runner Start/Stop is implemented.
 
 ## Purpose
 
@@ -34,7 +34,7 @@ The four slots are local display labels, not pre-authorized identities. Each acc
 
 ## Adapter design
 
-See [GITHUB-RUNNER-ADAPTER-DESIGN.md](docs/GITHUB-RUNNER-ADAPTER-DESIGN.md) for the proposed read-only GitHub adapter, per-account credential isolation, separate local DroidRunner control interface, policy enforcement gates, and acceptance criteria. This is design documentation only; no live GitHub connection or runner controls are enabled.
+See [GITHUB-RUNNER-ADAPTER-DESIGN.md](docs/GITHUB-RUNNER-ADAPTER-DESIGN.md) for the read-only GitHub adapter design, per-account credential isolation, separate local DroidRunner control interface, policy enforcement gates, and acceptance criteria. Device Flow and metadata adapter code exist on the current feature branch, but successful physical-device authorization and private-repository visibility remain unverified; runner controls are not enabled.
 
 ## Current UI upgrade — feature branch only
 
@@ -60,7 +60,7 @@ The UI upgrade is being promoted to `main` through a dedicated integration branc
 
 ## Verification status
 
-This remains a **foundation scaffold, not a production runner manager**. Debug APK builds were verified on feature branch `feat/live-runner-dashboard-v1-2026-10-14`, including run `38553960072` at commit `e823caa0637533766c229610e8ec85a969bdc62c`. A follow-up fail-closed policy correction is being built separately. Device installation/runtime testing is still pending. GitHub OAuth, Android Keystore-backed credential storage, live runner monitoring, package installation, and APK signing remain unimplemented. Do not paste secrets into Issues, commits, or chat.
+This remains a **foundation scaffold, not a production runner manager**. Historical debug APK evidence is recorded above. On the current feature branch, GitHub Device Flow code, Android Keystore-backed encrypted session/pending-authorization storage, token refresh, identity lookup, and read-only metadata methods are implemented. Physical-device authorization, private-repository discovery, live runner monitoring, FM runtime installation/execution, package installation, and runner registration remain unverified or unimplemented as detailed in the latest progress ledger. Do not paste secrets into Issues, commits, or chat.
 
 ## Development approach
 
@@ -314,3 +314,45 @@ FM Runner Manager remains a separate Android runner-manager project. FM Home is 
 - This change is read-only. It does not add repository writes, workflow dispatch, runner registration, or Start/Stop controls.
 - Verification pending: Android CI build, then on-device re-login/refresh and confirmation that a private repository selected in the FM Ecosystem Reader installation appears.
 - Important: DroidRunner's source repository carries GPL-2.0. This FM change reproduces the installation-based API behavior independently; no DroidRunner source file was copied. Any future direct code reuse must preserve applicable licence and attribution requirements.
+
+
+## GitHub authorization and repository-discovery audit — 20 December 2026
+
+### Confirmed registration identity
+
+- The existing GitHub OAuth App is named **`FM-Runner`**. Its Device Flow setting is enabled. Preserve this existing registration; do not create a replacement app or change its Client Secret as part of this investigation.
+- **`FM-Runner` is an OAuth App, not a GitHub App.** The separate **`FM Ecosystem Reader`** registration is a GitHub App. These are two different registrations and their Client IDs, permissions, tokens, and installation grants must not be mixed.
+- The existing `FM-Runner` Client ID is supplied to the Android build through the repository configuration/BuildConfig path. Device Flow uses the public Client ID; do not put a Client Secret in the APK, README, source, logs, or chat.
+- Historical settings evidence records the repository URL as the OAuth App homepage/redirect value. Do not change registration settings without first checking the existing Developer Settings entry.
+
+### What the current feature-branch code actually does
+
+- `GitHubDeviceFlowClient.requestDeviceCode()` posts to `https://github.com/login/device/code` with `client_id`; the current request does **not** send an OAuth `scope` parameter.
+- Token polling and refresh use `https://github.com/login/oauth/access_token`. The client supports access-token and refresh-token responses, and the app stores the session per account using Android Keystore AES-GCM encryption.
+- Pending device authorization (device code, user code, verification URI, expiry, polling interval) is also encrypted for app-restart recovery.
+- Identity lookup uses `GET /user`. Workflow and runner metadata methods use `GET /repos/{owner}/{repo}/actions/runs` and `GET /repos/{owner}/{repo}/actions/runners`. These methods are read-only.
+- Repository discovery currently enumerates `GET /user/installations`, then `GET /user/installations/{installation_id}/repositories`, with bounded pagination and de-duplication. The code comments call this a GitHub App installation flow.
+
+### Authorization mismatch — blocking verification
+
+The existing `FM-Runner` OAuth App identity and the current installation-scoped repository implementation do not yet line up:
+
+1. GitHub documents `/user/installations` and installation repository listing as GitHub App user-access-token endpoints. They are not a generic replacement for an OAuth App's `/user/repos` endpoint.
+2. The current Device Flow request sends no `scope`. For an OAuth App, private-repository access depends on the authorized OAuth scopes; the current code does not explicitly request the `repo` scope.
+3. Therefore, do **not** claim that private repositories are supported or that the installation-based migration is verified. A successful `/user` identity response alone does not prove repository access.
+4. Do not assume the separate `FM Ecosystem Reader` GitHub App installation can be used with the `FM-Runner` OAuth App token. The registration and token types must match.
+
+Official API references:
+- [GitHub App installation endpoints](https://docs.github.com/en/rest/apps/installations) — documents installation-specific repository access.
+- [OAuth App scopes](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps) — documents OAuth scope-based access, including the `repo` scope.
+- [Differences between GitHub Apps and OAuth Apps](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/differences-between-github-apps-and-oauth-apps).
+
+### Current status and next verification
+
+- **Implemented in code:** Device Flow request/polling, refresh-token handling, encrypted per-account session storage, encrypted pending-flow recovery, identity lookup, and read-only metadata methods.
+- **Present but not verified:** installation-scoped repository discovery and visibility of a known private repository.
+- **Not implemented:** repository writes, workflow dispatch, runner registration, FM-owned runtime launch/supervision, job execution, and Start/Stop controls.
+- **Next engineering task:** reconcile the configured OAuth App registration with the repository-discovery API design before changing permissions or code. Keep the existing registration intact while auditing. Then select and implement one coherent authorization model, add tests for the exact token/API combination, and verify on-device using a known private repository that the user is authorized to access.
+- **Safety:** never paste Client Secret, access token, refresh token, device code, private key, or runner registration token into README, Git, screenshots, issues, or chat. Do not perform write operations or runner registration during this read-only authorization test.
+
+This audit supersedes earlier README wording that called the configured `FM-Runner` OAuth App a GitHub App or treated installation-based repository discovery as already compatible. The API mismatch is recorded as an unresolved engineering issue, not as a completed fix.
